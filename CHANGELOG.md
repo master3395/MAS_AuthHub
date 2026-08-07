@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.6 - 07/08/2026
+
+### Security
+
+- Bumped `guzzlehttp/guzzle` to ^7.15.2 (fixes [GHSA-v5mv-p594-2x33](https://github.com/advisories/GHSA-v5mv-p594-2x33) and related host/cookie advisories).
+- Bumped `guzzlehttp/psr7` to ^2.12.3 (host validation and CRLF fixes).
+- Bumped `firebase/php-jwt` to ^7.0 (weak encryption advisory).
+- Raised minimum PHP to 8.0.0 (required by php-jwt v7).
+
 ## 1.0.5 - 19/05/2026
 
 ### Changed

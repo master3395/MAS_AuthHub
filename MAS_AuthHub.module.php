@@ -54,7 +54,7 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetVersion()
     {
-        return '1.0.5';
+        return '1.0.6';
     }
 
     public function GetAuthor()
@@ -151,7 +151,7 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetMinimumPHPVersion()
     {
-        return '7.4.0';
+        return '8.0.0';
     }
 
     public function GetMAMSAuthConsumer()
