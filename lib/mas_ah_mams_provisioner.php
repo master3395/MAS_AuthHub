@@ -147,15 +147,27 @@ final class Mas_Ah_MamsProvisioner
             $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
         }
 
-        // Avoid "already logged in" conflicts when repeated logins are disabled.
-        if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0
-            && method_exists($manip, 'LogoutUser')
-        ) {
+        // When repeated logins are disabled, free the loggedin row without LogoutUser().
+        // LogoutUser() sets cms_cache mams_logout_{uid}, and the next LoggedInId() would
+        // immediately clear the SSO session we are about to create.
+        if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0) {
             try {
-                $manip->LogoutUser($mamsUid, 'sso_relogin');
+                $db = $mod->GetDb();
+                $db->Execute(
+                    'DELETE FROM ' . cms_db_prefix() . 'module_mams_loggedin WHERE userid = ?',
+                    array($mamsUid)
+                );
             } catch (Throwable $e) {
                 // Continue; session write may still succeed.
             }
+        }
+        // Clear any stale force-logout flag from a prior LogoutUser().
+        try {
+            if (class_exists('cms_cache_handler', false)) {
+                cms_cache_handler::get_instance()->erase('mams_logout_' . $mamsUid, 'MAMSManipulator');
+            }
+        } catch (Throwable $e) {
+            // Non-fatal.
         }
 
         try {
