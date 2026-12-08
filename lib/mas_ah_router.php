@@ -202,6 +202,7 @@ final class Mas_Ah_Router
         $sub = '';
         $email = '';
         $name = '';
+        $verified = false;
         if ($oidc && !empty($tokenBody['id_token'])) {
             $parts = explode('.', (string) $tokenBody['id_token']);
             if (count($parts) >= 2) {
@@ -210,12 +211,15 @@ final class Mas_Ah_Router
                     $sub = isset($payload['sub']) ? (string) $payload['sub'] : '';
                     $email = isset($payload['email']) ? (string) $payload['email'] : '';
                     $name = isset($payload['name']) ? (string) $payload['name'] : '';
+                    if (array_key_exists('email_verified', $payload)) {
+                        $verified = !empty($payload['email_verified']);
+                    }
                 }
             }
         }
         $username = '';
         // Discord (and many OAuth2 IdPs) need userinfo even when an id_token sub exists.
-        if (!empty($cfg['userinfo_url']) && ($sub === '' || $email === '' || $name === '')) {
+        if (!empty($cfg['userinfo_url']) && ($sub === '' || $email === '' || $name === '' || $username === '')) {
             $info = self::httpGetJson((string) $cfg['userinfo_url'], (string) $tokenBody['access_token']);
             if (is_array($info)) {
                 if ($sub === '') {
@@ -237,6 +241,20 @@ final class Mas_Ah_Router
                 if ($name === '' && $username !== '') {
                     $name = $username;
                 }
+                if (array_key_exists('verified', $info)) {
+                    $verified = !empty($info['verified']);
+                } elseif (array_key_exists('email_verified', $info)) {
+                    $verified = !empty($info['email_verified']);
+                }
+            }
+        }
+        if ($oidc && !empty($tokenBody['id_token']) && !$verified) {
+            $parts = explode('.', (string) $tokenBody['id_token']);
+            if (count($parts) >= 2) {
+                $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
+                if (is_array($payload) && array_key_exists('email_verified', $payload)) {
+                    $verified = !empty($payload['email_verified']);
+                }
             }
         }
         if ($sub === '') {
@@ -247,6 +265,7 @@ final class Mas_Ah_Router
             'email' => $email,
             'name' => $name,
             'username' => $username,
+            'verified' => $verified,
             'token' => $tokenBody,
         );
     }
@@ -260,7 +279,9 @@ final class Mas_Ah_Router
         $sub = (string) ($profile['sub'] ?? '');
         $email = strtolower(trim((string) ($profile['email'] ?? '')));
         $link = Mas_Ah_UserLink::findByExternal($mod, (int) $provider['id'], $sub);
-        if (!$link && $email !== '' && Mas_Ah_Policy::autoLinkByEmail($mod)) {
+        // Admin may still resolve a prior AuthHub link by verified email.
+        // MAMS never silent-hijacks: unknown Discord identities use JIT or explicit merge consent.
+        if (!$link && $email !== '' && $returnType === 'admin' && Mas_Ah_Policy::autoLinkByEmail($mod)) {
             $link = Mas_Ah_UserLink::findByEmail($mod, $email, (int) $provider['id']);
         }
         if ($returnType === 'admin') {
@@ -362,7 +383,24 @@ final class Mas_Ah_Router
     {
         $mamsUid = $link ? (int) ($link['mams_user_id'] ?? 0) : 0;
         if ($mamsUid < 1) {
-            $mamsUid = Mas_Ah_MamsProvisioner::provisionOrLink($mod, $provider, $profile, $sub, $email);
+            $resolved = Mas_Ah_MamsProvisioner::resolveForLogin($mod, $provider, $profile, $sub, $email);
+            $status = (string) ($resolved['status'] ?? '');
+            if ($status === 'email_match') {
+                $offer = Mas_Ah_MamsMerge::storePending(
+                    $mod,
+                    $provider,
+                    $profile,
+                    (int) ($resolved['email_match_uid'] ?? 0)
+                );
+                return array(
+                    'pending_merge' => true,
+                    'confirm_url' => (string) ($offer['confirm_url'] ?? ''),
+                    'token' => (string) ($offer['token'] ?? ''),
+                );
+            }
+            if ($status === 'linked' || $status === 'created') {
+                $mamsUid = (int) ($resolved['mams_uid'] ?? 0);
+            }
         }
         if ($mamsUid < 1) {
             Mas_Ah_Audit::log($mod, 'mams.login_no_user', 'warning', array('sub' => $sub), 0, (int) $provider['id']);

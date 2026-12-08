@@ -68,6 +68,7 @@ if (version_compare($old, '1.0.10', '<')) {
 //         via My Account → Security; login page hides Discord until opted in; audit uses Discord method.
 // 1.0.18: Pre-detect Magal admin MFA factors before Core::LoginVerified so Magal's
 //         redirect+exit does not skip AuthHub admin.sso_mfa_required audit / clean redirect_mfa.
+// 1.0.19: Frontend Discord create (JIT) + opt-in connect (mams_link) + explicit email-match merge.
 // Important: after copying newer module files, run ModuleOperations::UpgradeModule('MAS_AuthHub')
 // (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
 // so Core::LoginAttempted hooks never register and the admin Discord button disappears.

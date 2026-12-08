@@ -29,6 +29,8 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
         return array(
             mams_auth_consumer::CAPABILITY_ALTLOGIN,
             mams_auth_consumer::CAPABILITY_LOGOUT,
+            mams_auth_consumer::CAPABILITY_CHANGESETTINGS,
+            mams_auth_consumer::CAPABILITY_USESTDCHANGESETTINGS,
         );
     }
 
@@ -90,7 +92,77 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
 
     public function get_changesettings_display($id, $returnid, $params)
     {
-        return '';
+        if (!Mas_Ah_Policy::allowMamsSso($this->mod)) {
+            return '';
+        }
+        $mams = cms_utils::get_module('MAMS');
+        if (!$mams || (int) $mams->LoggedInId() < 1) {
+            return '';
+        }
+        $smarty = cms_utils::get_smarty();
+        if (!$smarty) {
+            return '';
+        }
+        $mamsUid = (int) $mams->LoggedInId();
+        $linked = Mas_Ah_UserLink::listForMamsUser($this->mod, $mamsUid);
+        $linkedByProvider = array();
+        foreach ($linked as $row) {
+            $pid = (int) ($row['provider_id'] ?? 0);
+            if ($pid > 0) {
+                $linkedByProvider[$pid] = $row;
+            }
+        }
+        $providers = Mas_Ah_DriverRegistry::listProviders($this->mod, true);
+        $connect = array();
+        $connected = array();
+        foreach ($providers as $p) {
+            if (!in_array((string) $p['driver'], array('oauth2', 'oidc', 'saml'), true)) {
+                continue;
+            }
+            $name = (string) ($p['name'] ?? '');
+            $driver = (string) ($p['driver'] ?? '');
+            $brand = class_exists('Mas_Ah_AdminLoginUi', false)
+                ? Mas_Ah_AdminLoginUi::providerBrandKey($name, $driver)
+                : ((stripos($name, 'discord') !== false) ? 'discord' : $driver);
+            $pid = (int) $p['id'];
+            if (isset($linkedByProvider[$pid])) {
+                $row = $linkedByProvider[$pid];
+                $connected[] = array(
+                    'name' => $name,
+                    'brand' => $brand,
+                    'provider_id' => $pid,
+                    'external_sub' => (string) ($row['external_sub'] ?? ''),
+                    'email' => (string) ($row['email'] ?? ''),
+                    'unlink_url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'mams_unlink', array(
+                        'provider_id' => $pid,
+                        'returnid' => (int) $returnid,
+                    )),
+                );
+            } else {
+                $connect[] = array(
+                    'name' => $name,
+                    'brand' => $brand,
+                    'provider_id' => $pid,
+                    'url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'oauth_start', array(
+                        'provider_id' => $pid,
+                        'return_type' => 'mams_link',
+                    )),
+                );
+            }
+        }
+        $smarty->assign('mod', $this->mod);
+        $smarty->assign('mas_ah_connect_providers', $connect);
+        $smarty->assign('mas_ah_connected_providers', $connected);
+        $msg = '';
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            @session_start();
+        }
+        if (!empty($_SESSION['mas_ah_mams_settings_msg'])) {
+            $msg = (string) $_SESSION['mas_ah_mams_settings_msg'];
+            unset($_SESSION['mas_ah_mams_settings_msg']);
+        }
+        $smarty->assign('mas_ah_settings_msg', $msg);
+        return $this->mod->ProcessTemplate('mams_connected_accounts.tpl');
     }
 
     public function get_user_info()
