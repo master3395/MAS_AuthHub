@@ -62,6 +62,14 @@
 	height: 100%;
 	fill: currentColor;
 }
+.mas-authhub-connected .mas-authhub-linked-chip {
+	cursor: default;
+	pointer-events: none;
+}
+.mas-authhub-connected .mas-authhub-linked-email {
+	font-weight: 500;
+	opacity: 0.92;
+}
 {$mas_ah_brand_css|default:'' nofilter}
 .mas-authhub-connected .mas-authhub-unlink {
 	font-size: 0.9em;
@@ -81,9 +89,15 @@
 		<p><strong>{$mod->Lang('mams_linked_providers')|escape:'html'}</strong></p>
 		<ul>
 		{foreach from=$mas_ah_connected_providers item=pr}
+			{assign var=brand value=$pr.brand|default:''}
 			<li>
-				<span class="mas-authhub-linked-label">{$pr.name|escape:'html'}</span>
-				{if $pr.email ne ''}<span>({$pr.email|escape:'html'})</span>{/if}
+				<span class="mas-authhub-sso-btn mas-authhub-linked-chip{if $brand ne ''} mas-authhub-sso-btn--{$brand|escape:'html'}{/if}"{if $brand ne ''} data-provider="{$brand|escape:'html'}" data-mode="linked"{/if}>
+					{if isset($pr.icon_html) && $pr.icon_html ne ''}
+					<span class="mas-authhub-sso-btn__icon" aria-hidden="true">{$pr.icon_html nofilter}</span>
+					{/if}
+					<span class="mas-authhub-linked-label">{$pr.name|escape:'html'}</span>
+					{if $pr.email ne ''}<span class="mas-authhub-linked-email">({$pr.email|escape:'html'})</span>{/if}
+				</span>
 				<a class="mas-authhub-unlink" href="{$pr.unlink_url|escape:'html'}">{$mod->Lang('mams_unlink_provider')|escape:'html'}</a>
 			</li>
 		{/foreach}

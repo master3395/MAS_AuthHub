@@ -53,14 +53,16 @@ expect('consumer mams_link start', strpos($consumer, "'return_type' => 'mams_lin
 expect('callback redirects pending_merge', strpos($callback, 'pending_merge') !== false, true);
 expect('confirm action exists', is_string($confirm) && strlen($confirm) > 100, true);
 expect('unlink action exists', is_string($unlink) && strlen($unlink) > 100, true);
-expect('settings tpl connect discord', strpos($tplSettings, 'mams_connect_discord') !== false, true);
+expect('settings tpl connect named', strpos($tplSettings, 'mams_connect_named') !== false, true);
+expect('settings tpl linked chip icons', strpos($tplSettings, 'mas-authhub-linked-chip') !== false, true);
+expect('consumer connected icon_html', strpos($consumer, "'icon_html' => Mas_Ah_ProviderBrand::svg(\$brand)") !== false, true);
 expect('merge tpl consent', strpos($tplMerge, 'mams_merge_confirm') !== false, true);
 $configPhp = file_get_contents($root . '/lib/mas_ah_config.php');
 expect('moduleActionUrl decodes CreateLink entities', strpos($configPhp, 'html_entity_decode') !== false, true);
 expect('lang connect discord', strpos($lang, 'mams_connect_discord') !== false, true);
 expect('lang merge title', strpos($lang, 'mams_merge_title') !== false, true);
-expect('version 1.0.19 module', strpos($mod, "return '1.0.19'") !== false, true);
-expect('version 1.0.19 ini', strpos($ini, '1.0.19') !== false, true);
+expect('version 1.0.20 module', strpos($mod, "return '1.0.20'") !== false, true);
+expect('version 1.0.20 ini', strpos($ini, '1.0.20') !== false, true);
 expect('no em dash in new lang keys', preg_match('/mams_connect_discord.*\x{2014}/u', $lang) !== 1, true);
 
 echo $fail === 0 ? "ALL PASS\n" : "FAILURES={$fail}\n";

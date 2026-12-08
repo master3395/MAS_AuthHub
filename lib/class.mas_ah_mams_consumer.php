@@ -135,6 +135,7 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
                     'name' => $name,
                     'brand' => $brand,
                     'provider_id' => $pid,
+                    'icon_html' => Mas_Ah_ProviderBrand::svg($brand),
                     'external_sub' => (string) ($row['external_sub'] ?? ''),
                     'email' => (string) ($row['email'] ?? ''),
                     'unlink_url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'mams_unlink', array(
