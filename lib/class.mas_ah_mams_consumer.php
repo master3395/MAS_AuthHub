@@ -77,6 +77,7 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
                 'brand' => $brand,
             );
         }
+        $smarty->assign('mod', $this->mod);
         $smarty->assign('mas_ah_providers', $links);
         $smarty->assign('mas_ah_webauthn_url', Mas_Ah_Config::moduleActionUrl($this->mod, 'webauthn', array(
             'mode' => 'login',
