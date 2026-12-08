@@ -127,6 +127,19 @@ if (version_compare($old, '1.0.20', '<')) {
     }
 }
 
+if (version_compare($old, '1.0.21', '<')) {
+    // Admin lists, readable times, and hub-session token metadata (no access/refresh secrets).
+    try {
+        if (!Mas_Ah_TokenStore::backfillHubFromSessions($this)) {
+            audit(0, $this->GetName(), 'Upgrade 1.0.21 hub token backfill failed');
+        }
+    } catch (Throwable $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.21 hub token backfill failed');
+    } catch (Exception $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.21 hub token backfill failed');
+    }
+}
+
 require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
 mas_require_mas_admin_ui();
 Mas_Admin_Ui::ensureIconGif($this);

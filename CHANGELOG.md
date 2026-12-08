@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.21 - 08/12/2026
+
+### Fixed
+
+- Identity provider Edit opens an in-page dialog on the AuthHub admin screen. The old link used admin return id 0, which CMSMS sent to the admin home page.
+- OAuth client Redirect URIs is a normal full-width textarea (4 rows) with a one-URI-per-line placeholder.
+- Sessions and tokens lists were limited to non-expired sessions and omitted hub SSO rows, so the tab looked empty. The admin list now shows stored sessions (active, expired, revoked) and token metadata.
+
+### Added
+
+- Audit log: 10 per page, previous/next and page numbers, search, go to page, readable local time, and clear with Confirm/Cancel. The server deletes only when a POST includes confirm=1.
+- Sessions and tokens use the same paging, search, and go to page pattern. Revoke asks for confirmation. Token secrets are not selected or shown.
+- CSV export stays available and downloads the full filtered audit set (up to 5000 rows), including a created_local column.
+
 ## 1.0.20 - 08/12/2026
 
 ### Fixed
