@@ -58,7 +58,10 @@ final class Mas_Ah_Webauthn
             $userops = UserOperations::get_instance();
             $user = $userops->LoadUserByID((int) $row['cms_user_id']);
             if ($user && Mas_Ah_Policy::cmsUserAllowed($mod, $user)) {
-                Mas_Ah_CmsLoginBridge::loginCmsUser($user);
+                $loginResult = Mas_Ah_CmsLoginBridge::loginCmsUser($user);
+                if (!empty($loginResult['mfa']) && !empty($loginResult['redirect_mfa'])) {
+                    return array('ok' => true, 'redirect' => 'mfa', 'redirect_mfa' => (string) $loginResult['redirect_mfa']);
+                }
                 return array('ok' => true, 'redirect' => 'admin');
             }
         }

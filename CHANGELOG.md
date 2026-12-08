@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.18 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO with Magal MFA enrolled: detect enabled factors before `Core::LoginVerified` so Magal's redirect+exit no longer skips AuthHub `admin.sso_mfa_required` audit and the clean absolute `/admin/mfa_challenge.php` return path.
+
+## 1.0.17 - 08/12/2026
+
+### Changed
+
+- Discord admin login is **opt-in per admin** (My Account → Security → Enable Discord for admin login). Default off.
+- Until at least one active admin opts in, `/admin/login.php` shows a disabled Discord notice instead of a working button.
+- OAuth callback rejects admin Discord SSO when the linked CMS user has not opted in.
+- Admin Log records `Logged In (Discord)` / Discord + MFA factor when core MFA audit helpers are present.
+
+## 1.0.16 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO no longer bounces to frontend `/en/logout.php`: set legacy `$oneuser` / `$password` globals before `LoginPost` so IPLock2 does not treat federated login as a failed password login.
+- Wire `Core::LoginVerified` on admin SSO so enrolled MFA challenges under absolute `/admin/mfa_challenge.php` (not frontend logout).
+- Re-enable Discord `prompt=none` for admin (and members) for seamless SSO when Discord already authorized the app; interactive fallback still preserves signed `return_type`. Discord's own Authorize UI may still appear on first link, scope change, or Discord re-login.
+
+## 1.0.15 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO no longer lands on the website homepage (`index.php` / `returnid` home) after the frontend OAuth callback.
+- Sign `return_type` (admin vs mams) into the OAuth `state` so admin vs member intent survives PHP session loss on Discord return.
+- Skip `prompt=none` for admin SSO (avoids interactive-retry races that burned `sso_pending` and caused `oauth.state_mismatch` on the home page).
+- Defer marking `sso_pending` used until after a successful token exchange; allow recovering PKCE from a just-used pending row.
+- Force post-login redirect under `admin_url` (core `safe_post_login_url` when present), independent of frontend `cntnt01returnid`.
+- After tip-copying 1.0.15 files, run CMSMS module upgrade so `cms_modules.version` matches on-disk `GetVersion()`. While DB lagged at 1.0.14, CMSMS refused to load AuthHub on `/admin/login.php`, so `Core::LoginAttempted` hooks never registered and the Discord blurple button disappeared (SSO prefs and Discord provider were still fine). See `to-do/ADMIN-SSO-BUTTON-MISSING-VERSION-SKEW.md` and `Test/upgrade_module_cli.php`.
+
 ## 1.0.6 - 07/08/2026
 
 ### Security

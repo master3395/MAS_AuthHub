@@ -5,9 +5,55 @@ if (!defined('CMS_VERSION')) {
 
 final class Mas_Ah_Policy
 {
+    public const PREF_ADMIN_DISCORD = 'admin_discord_login';
+
     public static function allowAdminSso(CMSModule $mod)
     {
         return (int) $mod->GetPreference('mas_ah_enable_admin_sso', '1') === 1;
+    }
+
+    /**
+     * Per-user Discord admin SSO opt-in (cms_userprefs). Default off.
+     */
+    public static function userAdminDiscordEnabled($userId)
+    {
+        $userId = (int) $userId;
+        if ($userId < 1) {
+            return false;
+        }
+        if (class_exists('\\CMSMS\\Mfa\\AdminService', false)
+            && method_exists('\\CMSMS\\Mfa\\AdminService', 'admin_discord_enabled')
+        ) {
+            return (bool) \CMSMS\Mfa\AdminService::admin_discord_enabled($userId);
+        }
+        return (int) \cms_userprefs::get_for_user($userId, self::PREF_ADMIN_DISCORD, '0') === 1;
+    }
+
+    /**
+     * True when at least one active admin opted into Discord admin login.
+     */
+    public static function anyAdminDiscordEnabled()
+    {
+        if (class_exists('\\CMSMS\\Mfa\\AdminService', false)
+            && method_exists('\\CMSMS\\Mfa\\AdminService', 'any_admin_discord_enabled')
+        ) {
+            return (bool) \CMSMS\Mfa\AdminService::any_admin_discord_enabled();
+        }
+        try {
+            $db = \CmsApp::get_instance()->GetDb();
+            $prefix = \CmsApp::get_instance()->GetDbPrefix();
+            $n = (int) $db->GetOne(
+                'SELECT COUNT(*) FROM ' . $prefix . 'userprefs up
+                 INNER JOIN ' . $prefix . 'users u ON u.user_id = up.user_id
+                 WHERE up.preference = ? AND up.value = ? AND u.active = 1',
+                array(self::PREF_ADMIN_DISCORD, '1')
+            );
+            return $n > 0;
+        } catch (Throwable $e) {
+            return false;
+        } catch (Exception $e) {
+            return false;
+        }
     }
 
     public static function allowMamsSso(CMSModule $mod)
