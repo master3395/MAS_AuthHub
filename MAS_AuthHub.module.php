@@ -16,6 +16,14 @@ final class MAS_AuthHub extends CMSModule
     public const PERM_USE = 'Use MAS_AuthHub';
     public const PREF_ADMIN_SECTION = 'mas_ah_admin_section';
 
+    public function __construct()
+    {
+        parent::__construct();
+        if (class_exists('Mas_Ah_AdminLoginUi', false)) {
+            Mas_Ah_AdminLoginUi::registerHooks();
+        }
+    }
+
     /**
      * Programmatic audit API (do not name "audit": CMSModule::audit() is final).
      */

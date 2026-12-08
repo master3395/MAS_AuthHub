@@ -60,13 +60,19 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
             if (!in_array((string) $p['driver'], array('oauth2', 'oidc', 'saml', 'webauthn'), true)) {
                 continue;
             }
+            $name = (string) ($p['name'] ?? '');
+            $driver = (string) ($p['driver'] ?? '');
+            $brand = class_exists('Mas_Ah_AdminLoginUi', false)
+                ? Mas_Ah_AdminLoginUi::providerBrandKey($name, $driver)
+                : ((stripos($name, 'discord') !== false) ? 'discord' : $driver);
             $links[] = array(
-                'name' => $p['name'],
+                'name' => $name,
                 'url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'oauth_start', array(
                     'provider_id' => (int) $p['id'],
                     'return_type' => 'mams',
                 )),
-                'driver' => $p['driver'],
+                'driver' => $driver,
+                'brand' => $brand,
             );
         }
         $smarty->assign('mas_ah_providers', $links);

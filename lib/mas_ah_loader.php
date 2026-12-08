@@ -22,6 +22,7 @@ $files = array(
     'mas_ah_token_store.php',
     'mas_ah_policy.php',
     'mas_ah_cms_login.php',
+    'mas_ah_admin_login_ui.php',
     'drivers/Mas_Ah_DriverInterface.php',
     'drivers/Mas_Ah_DriverRegistry.php',
     'drivers/Mas_Ah_OAuth2ClientDriver.php',
