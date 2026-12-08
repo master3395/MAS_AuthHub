@@ -330,12 +330,21 @@ final class Mas_Ah_Router
             'attrs_json' => $profile,
         ));
         try {
-            Mas_Ah_CmsLoginBridge::loginCmsUser($user);
+            $loginResult = Mas_Ah_CmsLoginBridge::loginCmsUser($user);
         } catch (Throwable $e) {
             Mas_Ah_Audit::log($mod, 'admin.sso_login_failed', 'error', array(
                 'msg' => $e->getMessage(),
             ), $cmsUserId, (int) $provider['id']);
             return array('error' => 'admin_login_failed');
+        }
+        if (!empty($loginResult['mfa']) && !empty($loginResult['redirect_mfa'])) {
+            Mas_Ah_Session::startHubSession($mod, array('cms_user_id' => $cmsUserId, 'provider_id' => (int) $provider['id']));
+            Mas_Ah_Audit::log($mod, 'admin.sso_mfa_required', 'info', array(), $cmsUserId, (int) $provider['id']);
+            return array(
+                'success' => true,
+                'type' => 'admin',
+                'redirect_mfa' => (string) $loginResult['redirect_mfa'],
+            );
         }
         Mas_Ah_Session::startHubSession($mod, array('cms_user_id' => $cmsUserId, 'provider_id' => (int) $provider['id']));
         Mas_Ah_Audit::log($mod, 'admin.sso_success', 'info', array(), $cmsUserId, (int) $provider['id']);

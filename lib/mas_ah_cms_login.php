@@ -5,6 +5,11 @@ if (!defined('CMS_VERSION')) {
 
 final class Mas_Ah_CmsLoginBridge
 {
+    /**
+     * Establish a CMS admin session after federated identity proof.
+     *
+     * @return array{mfa?:bool,key?:string,redirect_mfa?:string}
+     */
     public static function loginCmsUser($user)
     {
         if (!$user || empty($user->id)) {
@@ -15,9 +20,29 @@ final class Mas_Ah_CmsLoginBridge
         }
         $loginOps = \CMSMS\LoginOperations::get_instance();
         $loginOps->initialize_authentication($user);
+
+        // Same gate as admin/login.php: enrolled MFA stays pending and challenges under /admin/.
+        if (class_exists('\\CMSMS\\HookManager', false)) {
+            \CMSMS\HookManager::do_hook('Core::LoginVerified', array('user' => $user));
+        }
+        if (!empty($_SESSION['cms_mfa_required'])) {
+            $config = cms_utils::get_config();
+            $mfaUrl = rtrim((string) $config['admin_url'], '/') . '/mfa_challenge.php';
+            return array(
+                'mfa' => true,
+                'redirect_mfa' => $mfaUrl,
+            );
+        }
+
+        // Legacy LoginPost modules (IPLock2) still read login.php globals $oneuser / $password.
+        // Without them, LoginPost treats Discord SSO as a failed password login and redirects
+        // to relative logout.php, which on the frontend OAuth callback becomes /en/logout.php.
+        $GLOBALS['oneuser'] = $user;
+        $GLOBALS['password'] = 'authhub-sso-ok';
+
         $key = $loginOps->finalize_authentication($user);
         audit($user->id, 'Admin Username: ' . $user->username, 'Logged In via MAS_AuthHub');
-        return $key;
+        return array('key' => $key);
     }
 
     /**

@@ -62,6 +62,8 @@ if (version_compare($old, '1.0.10', '<')) {
 // 1.0.13: email/password badge uses envelope SVG instead of padlock (no schema change).
 // 1.0.14: admin Discord SSO branding / blurple button inject (no schema change).
 // 1.0.15: admin Discord SSO redirect stays under /admin/ (signed OAuth state; no schema change).
+// 1.0.16: Discord admin SSO sets legacy LoginPost globals (IPLock2) and MFA LoginVerified;
+//         re-enable prompt=none for seamless already-authorized Discord (signed-state safe).
 // Important: after copying newer module files, run ModuleOperations::UpgradeModule('MAS_AuthHub')
 // (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
 // so Core::LoginAttempted hooks never register and the admin Discord button disappears.

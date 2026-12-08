@@ -36,6 +36,11 @@ if (!empty($retry['redirect'])) {
 }
 $oidc = ((string) $provider['driver'] === 'oidc');
 $result = Mas_Ah_Router::handleOAuthCallback($this, $provider, $params, array(), $oidc);
+if (!empty($result['redirect_mfa'])) {
+    // Absolute /admin/mfa_challenge.php (never frontend /en/...).
+    redirect((string) $result['redirect_mfa'], true);
+    return;
+}
 if (!empty($result['redirect_admin'])) {
     Mas_Ah_CmsLoginBridge::redirectAfterLogin();
     return;

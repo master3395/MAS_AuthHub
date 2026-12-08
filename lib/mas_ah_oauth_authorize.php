@@ -125,12 +125,6 @@ final class Mas_Ah_OAuthAuthorize
 
     private static function resolvePrompt(array $cfg, array $context)
     {
-        $returnType = Mas_Ah_OAuthState::normalizeReturnType($context['return_type'] ?? '');
-        // Admin Discord SSO must not use prompt=none: silent failure + used pending
-        // left callbacks with no session on the frontend homepage (returnid home).
-        if ($returnType === 'admin') {
-            return '';
-        }
         if (isset($cfg['prompt']) && is_string($cfg['prompt']) && $cfg['prompt'] !== '') {
             return (string) $cfg['prompt'];
         }
@@ -140,6 +134,12 @@ final class Mas_Ah_OAuthAuthorize
         if (!empty($context['skip_prompt_none'])) {
             return '';
         }
+        // Prefer prompt=none for seamless SSO when Discord already authorized the app.
+        // Admin + member both use it; interactive fallback preserves signed return_type
+        // (admin vs mams) and recovers PKCE from sso_pending (see 1.0.15+).
+        // Discord may still show its own Authorize UI on first link, scope change,
+        // or when the Discord session itself requires login. That UI cannot be skipped
+        // from AuthHub without prompt=none succeeding.
         return 'none';
     }
 

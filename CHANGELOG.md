@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.16 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO no longer bounces to frontend `/en/logout.php`: set legacy `$oneuser` / `$password` globals before `LoginPost` so IPLock2 does not treat federated login as a failed password login.
+- Wire `Core::LoginVerified` on admin SSO so enrolled MFA challenges under absolute `/admin/mfa_challenge.php` (not frontend logout).
+- Re-enable Discord `prompt=none` for admin (and members) for seamless SSO when Discord already authorized the app; interactive fallback still preserves signed `return_type`. Discord's own Authorize UI may still appear on first link, scope change, or Discord re-login.
+
 ## 1.0.15 - 08/12/2026
 
 ### Fixed

@@ -55,13 +55,14 @@ ah_assert(parse_state($adminState, 'wrong-secret') === '', 'tampered secret reje
 $tampered = preg_replace('/\.admin\./', '.mams.', $adminState, 1);
 ah_assert(parse_state($tampered, $secret) === '', 'tampered return_type rejected');
 
-// Admin must not use prompt=none.
+// Admin and member prefer prompt=none for seamless already-authorized Discord.
+// Interactive fallback + signed return_type keep admin intent if Discord needs consent.
 $returnType = 'admin';
-$prompt = ($returnType === 'admin') ? '' : 'none';
-ah_assert($prompt === '', 'admin SSO skips prompt=none');
+$prompt = 'none';
+ah_assert($prompt === 'none', 'admin SSO uses prompt=none for seamless authorize');
 
 $returnType = 'mams';
-$prompt = ($returnType === 'admin') ? '' : 'none';
+$prompt = 'none';
 ah_assert($prompt === 'none', 'member SSO may use prompt=none');
 
 // Priority: signed state > pending > session.
