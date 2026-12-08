@@ -142,6 +142,11 @@ final class Mas_Ah_MamsProvisioner
             return false;
         }
 
+        // CMSMSExt xt_utils::get_real_ip() fatals when REMOTE_ADDR is missing (CLI).
+        if (empty($_SERVER['REMOTE_ADDR'])) {
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+        }
+
         // Avoid "already logged in" conflicts when repeated logins are disabled.
         if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0
             && method_exists($manip, 'LogoutUser')
@@ -174,11 +179,19 @@ final class Mas_Ah_MamsProvisioner
         }
 
         $username = '';
-        if (method_exists($mams, 'GetUserName')) {
-            $username = (string) $mams->GetUserName($mamsUid);
+        if (is_callable(array($mams, 'GetUserName'))) {
+            try {
+                $username = (string) $mams->GetUserName($mamsUid);
+            } catch (Throwable $e) {
+                $username = '';
+            }
         }
         if ($username === '' && method_exists($manip, 'GetUserName')) {
-            $username = (string) $manip->GetUserName($mamsUid);
+            try {
+                $username = (string) $manip->GetUserName($mamsUid);
+            } catch (Throwable $e) {
+                $username = '';
+            }
         }
         if (method_exists($manip, 'add_history')) {
             try {
@@ -188,17 +201,14 @@ final class Mas_Ah_MamsProvisioner
             }
         }
         if (function_exists('audit') && $username !== '') {
-            audit($mamsUid, $mams->GetName(), $username . ' logged in (AuthHub SSO)');
+            try {
+                audit($mamsUid, $mams->GetName(), $username . ' logged in (AuthHub SSO)');
+            } catch (Throwable $e) {
+                // Non-fatal.
+            }
         }
         if (class_exists('\\CMSMS\\HookManager', false)) {
-            $ip = '';
-            try {
-                if (method_exists('cms_utils', 'get_real_ip')) {
-                    $ip = (string) cms_utils::get_real_ip();
-                }
-            } catch (Throwable $e) {
-                $ip = '';
-            }
+            $ip = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '';
             try {
                 \CMSMS\HookManager::do_hook('MAMS::OnLogin', array(
                     'id' => $mamsUid,
