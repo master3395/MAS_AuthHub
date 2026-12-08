@@ -159,7 +159,7 @@ final class Mas_Ah_MamsProvisioner
                 return false;
             }
             $method = $ref->getMethod('_set_saved_logindetails');
-            $method->setAccessible(true);
+            // PHP 8.1+: private methods are invokable via Reflection without setAccessible.
             $method->invoke($manip, array(
                 'uid' => $mamsUid,
                 'time' => time(),
