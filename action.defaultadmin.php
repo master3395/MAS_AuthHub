@@ -19,6 +19,9 @@ if (!empty($params['msg'])) {
     echo $this->ShowMessage($this->Lang($params['msg']));
 }
 $activetab = isset($params['activetab']) ? (string) $params['activetab'] : 'settings';
+if ($activetab === 'settings' && !empty($params['edit_provider'])) {
+    $activetab = 'providers';
+}
 echo $this->StartTabHeaders();
 echo $this->SetTabHeader('settings', $this->Lang('settings'), $activetab === 'settings');
 echo $this->SetTabHeader('providers', $this->Lang('tab_providers'), $activetab === 'providers');
@@ -59,3 +62,4 @@ if ($this->ShowDonationsTab()) {
     echo $this->EndTab();
 }
 echo $this->EndTabContent();
+echo $this->ProcessTemplate('admin_confirm_js.tpl');

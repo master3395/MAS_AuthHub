@@ -15,6 +15,7 @@ $files = array(
     'mas_ah_config.php',
     'mas_ah_crypto.php',
     'mas_ah_audit.php',
+    'mas_ah_admin_list.php',
     'mas_ah_user_link.php',
     'mas_ah_mams_login_methods.php',
     'mas_ah_admin_mams_links_ui.php',

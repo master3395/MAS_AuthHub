@@ -4,11 +4,16 @@ if (!function_exists('cmsms')) {
 }
 $drivers = Mas_Ah_DriverRegistry::listKeys();
 $rows = Mas_Ah_DriverRegistry::listProviders($this, false);
-if (isset($params['delete_provider']) && $this->CheckPermission(MAS_AuthHub::PERM_MANAGE)) {
+$pendingDelete = 0;
+if (isset($params['delete_provider']) && (int) $params['delete_provider'] > 0 && $this->CheckPermission(MAS_AuthHub::PERM_MANAGE)) {
     $pid = (int) $params['delete_provider'];
-    $this->GetDb()->Execute('DELETE FROM ' . Mas_Ah_Tables::providers() . ' WHERE id = ?', array($pid));
-    echo $this->ShowMessage('Provider deleted.');
-    $rows = Mas_Ah_DriverRegistry::listProviders($this, false);
+    if (Mas_Ah_AdminList::confirmedPost($params)) {
+        $this->GetDb()->Execute('DELETE FROM ' . Mas_Ah_Tables::providers() . ' WHERE id = ?', array($pid));
+        echo $this->ShowMessage($this->Lang('provider_deleted'));
+        $rows = Mas_Ah_DriverRegistry::listProviders($this, false);
+    } else {
+        $pendingDelete = $pid;
+    }
 }
 if (isset($params['submit_provider']) && $this->CheckPermission(MAS_AuthHub::PERM_MANAGE)) {
     $presetKey = strtolower(trim((string) ($params['preset'] ?? '')));
@@ -109,6 +114,8 @@ if ($editId > 0) {
     $editProvider = Mas_Ah_DriverRegistry::getProvider($this, $editId);
 }
 $smarty->assign('edit_provider', $editProvider);
+$keepCfg = array('preset', 'provider_key', 'client_id', 'authorize_url', 'token_url', 'userinfo_url', 'scope', 'token_auth', 'idp_sso_url', 'idp_entity_id', 'login_scope');
+$publicRows = array();
 foreach ($rows as $idx => $row) {
     $cfg = Mas_Ah_ProviderScope::configOf($row);
     $rows[$idx]['login_scope'] = Mas_Ah_ProviderScope::of($row);
@@ -118,32 +125,40 @@ foreach ($rows as $idx => $row) {
         (string) ($row['driver'] ?? ''),
         $cfg
     );
-    $rows[$idx]['delete_url'] = $this->CreateLink(
-        $id,
-        'defaultadmin',
-        $returnid,
-        '',
-        array('activetab' => 'providers', 'delete_provider' => (int) $row['id']),
-        '',
-        true
-    );
-    $rows[$idx]['edit_url'] = $this->CreateLink(
-        $id,
-        'defaultadmin',
-        $returnid,
-        '',
-        array('activetab' => 'providers', 'edit_provider' => (int) $row['id']),
-        '',
-        true
+    $safe = array();
+    foreach ($keepCfg as $key) {
+        if (isset($cfg[$key]) && !is_array($cfg[$key])) {
+            $safe[$key] = (string) $cfg[$key];
+        }
+    }
+    $publicRows[] = array(
+        'id' => (int) $row['id'],
+        'name' => (string) ($row['name'] ?? ''),
+        'driver' => (string) ($row['driver'] ?? ''),
+        'enabled' => !empty($row['enabled']) ? 1 : 0,
+        'config' => $safe,
     );
 }
+$flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+$json = json_encode($publicRows, $flags);
+$smarty->assign('providers_json', $json === false ? '[]' : $json);
 $smarty->assign('providers', $rows);
+$smarty->assign('pending_delete', $pendingDelete);
+$smarty->assign('providers_cancel_url', Mas_Ah_AdminList::tabUrl($this, $id, 'providers'));
+$smarty->assign('delete_form_id', $id . 'moduleform_mas_ah_delete_provider');
 $formParams = array('activetab' => 'providers', 'submit_provider' => '1');
-if ($editProvider) {
-    $formParams['provider_id'] = (int) $editProvider['id'];
-}
-$smarty->assign('formstart', $this->CreateFormStart($id, 'defaultadmin', $returnid, 'post', '', false, '', $formParams));
+$smarty->assign('formstart', $this->CreateFormStart($id, 'defaultadmin', '', 'post', '', false, 'mas_ah_provider_edit', $formParams));
 $smarty->assign('formend', $this->CreateFormEnd());
+$smarty->assign('delete_form_start', $this->CreateFormStart($id, 'defaultadmin', '', 'post', '', false, 'mas_ah_delete_provider', array('activetab' => 'providers')));
+$smarty->assign('delete_form_end', $this->CreateFormEnd());
+if ($pendingDelete > 0) {
+    $smarty->assign('delete_confirm_start', $this->CreateFormStart($id, 'defaultadmin', '', 'post', '', false, 'mas_ah_delete_confirm', array(
+        'activetab' => 'providers',
+        'delete_provider' => (string) $pendingDelete,
+        'confirm' => '1',
+    )));
+    $smarty->assign('delete_confirm_end', $this->CreateFormEnd());
+}
 $smarty->assign('provider_scope_help', $this->Lang('provider_scope_help'));
 $smarty->assign('provider_admin_optin_help', $this->Lang('provider_admin_optin_help'));
 echo $this->ProcessTemplate('providers.tpl');
