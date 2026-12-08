@@ -36,6 +36,9 @@ expect('provisioner resolveForLogin', strpos($prov, 'function resolveForLogin') 
 expect('provisioner no silent email link in resolve', strpos($prov, "status' => 'email_match'") !== false, true);
 expect('provisioner sso_only flag', strpos($prov, "authhub_auth_mode', 'sso_only'") !== false, true);
 expect('provisioner random password', strpos($prov, 'random_bytes(32)') !== false, true);
+expect('provisioner establishMamsSession', strpos($prov, 'function establishMamsSession') !== false, true);
+expect('provisioner uses GetManipulator session', strpos($prov, 'GetManipulator') !== false, true);
+expect('provisioner writes _set_saved_logindetails', strpos($prov, '_set_saved_logindetails') !== false, true);
 expect('merge storePending', strpos($merge, 'function storePending') !== false, true);
 expect('merge confirmPending', strpos($merge, 'function confirmPending') !== false, true);
 expect('router pending_merge return', strpos($router, "'pending_merge' => true") !== false, true);

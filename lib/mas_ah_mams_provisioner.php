@@ -84,10 +84,136 @@ final class Mas_Ah_MamsProvisioner
         if (!$mams) {
             return false;
         }
+        $mamsUid = (int) $mamsUid;
+        if ($mamsUid < 1) {
+            return false;
+        }
         $propName = self::connectingProperty($provider);
         self::setConnectingProperty($mams, $mamsUid, $propName, $sub);
-        if (method_exists($mams, 'SetSessionUser')) {
-            $mams->SetSessionUser($mamsUid);
+        return self::establishMamsSession($mod, $mams, $mamsUid);
+    }
+
+    /**
+     * Create a real MAMS frontend session for $mamsUid (passwordless SSO).
+     * Magal/MAMS has no SetSessionUser; Login() requires a password. Mirror Login()'s
+     * session write via GetManipulator() + _set_saved_logindetails.
+     */
+    private static function establishMamsSession(CMSModule $mod, $mams, $mamsUid)
+    {
+        $mamsUid = (int) $mamsUid;
+        if ($mamsUid < 1) {
+            return false;
+        }
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            @session_start();
+        }
+
+        // Legacy hook if a fork exposes it.
+        if (method_exists($mams, 'SetSessionUser') && is_callable(array($mams, 'SetSessionUser'))) {
+            try {
+                $mams->SetSessionUser($mamsUid);
+                if (method_exists($mams, 'LoggedInId') && (int) $mams->LoggedInId() === $mamsUid) {
+                    return true;
+                }
+            } catch (Throwable $e) {
+                // Fall through to manipulator path.
+            }
+        }
+
+        if (!method_exists($mams, 'GetManipulator')) {
+            Mas_Ah_Audit::log($mod, 'mams.session_no_manipulator', 'error', array(), $mamsUid, 0);
+            return false;
+        }
+        try {
+            $manip = $mams->GetManipulator();
+        } catch (Throwable $e) {
+            Mas_Ah_Audit::log($mod, 'mams.session_manipulator_failed', 'error', array(
+                'msg' => $e->getMessage(),
+            ), $mamsUid, 0);
+            return false;
+        }
+        if (!is_object($manip)) {
+            return false;
+        }
+
+        if (method_exists($manip, 'CanUserLogin') && !$manip->CanUserLogin($mamsUid)) {
+            Mas_Ah_Audit::log($mod, 'mams.session_account_blocked', 'warning', array(), $mamsUid, 0);
+            return false;
+        }
+
+        // Avoid "already logged in" conflicts when repeated logins are disabled.
+        if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0
+            && method_exists($manip, 'LogoutUser')
+        ) {
+            try {
+                $manip->LogoutUser($mamsUid, 'sso_relogin');
+            } catch (Throwable $e) {
+                // Continue; session write may still succeed.
+            }
+        }
+
+        try {
+            $ref = new ReflectionClass($manip);
+            if (!$ref->hasMethod('_set_saved_logindetails')) {
+                Mas_Ah_Audit::log($mod, 'mams.session_api_missing', 'error', array(), $mamsUid, 0);
+                return false;
+            }
+            $method = $ref->getMethod('_set_saved_logindetails');
+            $method->setAccessible(true);
+            $method->invoke($manip, array(
+                'uid' => $mamsUid,
+                'time' => time(),
+                'sessionid' => session_id(),
+            ), true);
+        } catch (Throwable $e) {
+            Mas_Ah_Audit::log($mod, 'mams.session_write_failed', 'error', array(
+                'msg' => $e->getMessage(),
+            ), $mamsUid, 0);
+            return false;
+        }
+
+        $username = '';
+        if (method_exists($mams, 'GetUserName')) {
+            $username = (string) $mams->GetUserName($mamsUid);
+        }
+        if ($username === '' && method_exists($manip, 'GetUserName')) {
+            $username = (string) $manip->GetUserName($mamsUid);
+        }
+        if (method_exists($manip, 'add_history')) {
+            try {
+                $manip->add_history($mamsUid, 'login');
+            } catch (Throwable $e) {
+                // Non-fatal.
+            }
+        }
+        if (function_exists('audit') && $username !== '') {
+            audit($mamsUid, $mams->GetName(), $username . ' logged in (AuthHub SSO)');
+        }
+        if (class_exists('\\CMSMS\\HookManager', false)) {
+            $ip = '';
+            try {
+                if (method_exists('cms_utils', 'get_real_ip')) {
+                    $ip = (string) cms_utils::get_real_ip();
+                }
+            } catch (Throwable $e) {
+                $ip = '';
+            }
+            try {
+                \CMSMS\HookManager::do_hook('MAMS::OnLogin', array(
+                    'id' => $mamsUid,
+                    'username' => $username,
+                    'ip' => $ip,
+                ));
+            } catch (Throwable $e) {
+                // Non-fatal.
+            }
+        }
+
+        if (method_exists($mams, 'LoggedInId') && (int) $mams->LoggedInId() !== $mamsUid) {
+            Mas_Ah_Audit::log($mod, 'mams.session_verify_failed', 'error', array(
+                'logged' => (int) $mams->LoggedInId(),
+            ), $mamsUid, 0);
+            return false;
         }
         return true;
     }
