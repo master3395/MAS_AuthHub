@@ -33,6 +33,7 @@ $files = array(
     'server/mas_ah_oauth_server.php',
     'server/mas_ah_oidc_discovery.php',
     'mas_ah_webauthn.php',
+    'mas_ah_oauth_state.php',
     'mas_ah_oauth_authorize.php',
     'mas_ah_router.php',
     'mas_ah_mams_provisioner.php',

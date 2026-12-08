@@ -1,13 +1,15 @@
 <?php
+#--------------------------------------------------
+# See LICENSE for full license information.
+#--------------------------------------------------
 /**
  * MAS_AuthHub: centralized identity and access management for CMS Made Simple.
  *
  * @author master3395
  */
-if (!defined('CMS_VERSION')) {
-    exit;
-}
+if (!defined('CMS_VERSION')) exit;
 
+require_once __DIR__ . '/lib/mas_common_loader.php';
 require_once __DIR__ . '/lib/mas_ah_loader.php';
 
 final class MAS_AuthHub extends CMSModule
@@ -19,9 +21,7 @@ final class MAS_AuthHub extends CMSModule
     public function __construct()
     {
         parent::__construct();
-        if (class_exists('Mas_Ah_AdminLoginUi', false)) {
-            Mas_Ah_AdminLoginUi::registerHooks();
-        }
+        Mas_Ah_AdminLoginUi::registerHooks();
     }
 
     /**
@@ -50,6 +50,86 @@ final class MAS_AuthHub extends CMSModule
         ));
     }
 
+    /**
+     * Reassign an AuthHub user link to another MAMS member (admin API).
+     *
+     * @return array{ok:bool,error?:string,link?:array,from_uid?:int,to_uid?:int,displaced?:array}
+     */
+    public static function reassignMamsUserLink($linkId, $toMamsUserId, $fromMamsUserId = 0)
+    {
+        $m = cms_utils::get_module('MAS_AuthHub');
+        if (!$m instanceof self) {
+            return array('ok' => false, 'error' => 'module_unavailable');
+        }
+        return Mas_Ah_UserLink::reassignMamsUser($m, $linkId, $toMamsUserId, $fromMamsUserId);
+    }
+
+    /**
+     * HTML panel for MAMS admin edit-user (Connected accounts / move Discord).
+     *
+     * @param int $mamsUserId
+     * @param string $actionId
+     * @param int|string $returnid
+     * @return string
+     */
+    public function renderAdminMamsUserLinks($mamsUserId, $actionId = 'm1_', $returnid = '')
+    {
+        return Mas_Ah_AdminMamsLinksUi::renderForMamsUser($this, (int) $mamsUserId, $actionId, $returnid);
+    }
+
+    /**
+     * Login methods for one MAMS member (SSO providers, passkey, connecting property).
+     *
+     * @param int $mamsUserId
+     * @return array{providers:array,passkey:bool,has_connecting_prop:bool}
+     */
+    public function GetMamsUserLoginMethods($mamsUserId)
+    {
+        $map = $this->GetMamsUsersLoginMethods(array((int) $mamsUserId));
+        $uid = (int) $mamsUserId;
+        if (isset($map[$uid])) {
+            return $map[$uid];
+        }
+        return array(
+            'providers' => array(),
+            'passkey' => false,
+            'has_connecting_prop' => false,
+        );
+    }
+
+    /**
+     * Batch login methods for MAMS user ids (current admin list page).
+     *
+     * @param int[] $mamsUserIds
+     * @return array<int,array{providers:array,passkey:bool,has_connecting_prop:bool}>
+     */
+    public function GetMamsUsersLoginMethods(array $mamsUserIds)
+    {
+        return Mas_Ah_MamsLoginMethods::batchForMamsUsers($this, $mamsUserIds);
+    }
+
+    /**
+     * Compact accessible SVG icons for MAMS Users list rows.
+     *
+     * @param array{providers?:array,passkey?:bool,has_connecting_prop?:bool} $methods
+     * @param bool $showPassword
+     * @return string
+     */
+    public function renderMamsLoginMethodIcons(array $methods, $showPassword = true)
+    {
+        return Mas_Ah_MamsLoginMethods::renderIconsHtml($this, $methods, (bool) $showPassword);
+    }
+
+    /**
+     * Once-per-page CSS for MAMS Users list login-method icons.
+     *
+     * @return string
+     */
+    public function getMamsLoginMethodIconsCss()
+    {
+        return Mas_Ah_MamsLoginMethods::css();
+    }
+
     public function GetName()
     {
         return 'MAS_AuthHub';
@@ -62,7 +142,7 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetVersion()
     {
-        return '1.0.6';
+        return '1.0.15';
     }
 
     public function GetAuthor()
@@ -80,13 +160,24 @@ final class MAS_AuthHub extends CMSModule
         return 'https://newstargeted.com/contact/';
     }
 
+    /**
+     * Smarty assigns for Help/About integration status (soft dependencies).
+     *
+     * @return array<string,string>
+     */
+    private function masAhDocsExtraAssign()
+    {
+        return array(
+            'mas_ah_have_mams' => cms_utils::module_available('MAMS') ? '1' : '0',
+            'mas_ah_have_cmsms_ext' => cms_utils::module_available('CMSMSExt') ? '1' : '0',
+            'mas_ah_have_mams_registration' => cms_utils::module_available('MAMSRegistration') ? '1' : '0',
+        );
+    }
+
     public function GetHelp()
     {
-        require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
-        $mods = ModuleOperations::get_instance()->GetInstalledModules();
-        $extra = array(
-            'mas_ah_have_mams_registration' => in_array('MAMSRegistration', $mods, true) ? '1' : '0',
-        );
+        mas_require_mas_admin_ui();
+        $extra = $this->masAhDocsExtraAssign();
         return Mas_Admin_Ui::fetchTabbedHelp($this, array(
             array('id' => 'general', 'lang' => 'help_general'),
             array('id' => 'configuration', 'lang' => 'help_configuration'),
@@ -98,25 +189,32 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetAbout()
     {
-        require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
-        $mods = ModuleOperations::get_instance()->GetInstalledModules();
-        return Mas_Admin_Ui::fetchTabbedAbout($this, null, array(
-            'mas_ah_have_mams_registration' => in_array('MAMSRegistration', $mods, true) ? '1' : '0',
-        ));
+        mas_require_mas_admin_ui();
+        return Mas_Admin_Ui::fetchTabbedAbout($this, null, $this->masAhDocsExtraAssign());
     }
 
     public function GetChangeLog()
     {
         $baseDir = realpath($this->GetModulePath());
-        $file = realpath($this->GetModulePath() . DIRECTORY_SEPARATOR . 'CHANGELOG.md');
-        if (!$baseDir || !$file || !is_file($file) || strpos($file, $baseDir) !== 0) {
-            return $this->Lang('changelog');
+        if (!$baseDir) {
+            return '';
         }
-        $markdown = @file_get_contents($file);
-        if ($markdown === false || $markdown === '') {
-            return $this->Lang('changelog');
+        $candidates = array(
+            'CHANGELOG.md',
+            'to-do' . DIRECTORY_SEPARATOR . 'CHANGELOG.md',
+        );
+        foreach ($candidates as $rel) {
+            $file = realpath($baseDir . DIRECTORY_SEPARATOR . $rel);
+            if (!$file || !is_file($file) || !is_readable($file) || strpos($file, $baseDir) !== 0) {
+                continue;
+            }
+            $markdown = file_get_contents($file);
+            if ($markdown === false || trim($markdown) === '') {
+                continue;
+            }
+            return '<div class="mas_ah_changelog">' . nl2br(cms_htmlentities($markdown)) . '</div>';
         }
-        return '<div class="mas_ah_changelog">' . nl2br(cms_htmlentities($markdown)) . '</div>';
+        return '';
     }
 
     public function GetAdminDescription()
@@ -144,22 +242,22 @@ final class MAS_AuthHub extends CMSModule
         return $this->CheckPermission(self::PERM_MANAGE) || $this->CheckPermission(self::PERM_USE);
     }
 
-    public function GetDependencies()
-    {
-        return array(
-            'CMSMSExt' => '1.0',
-            'MAMS' => '1.0',
-        );
-    }
-
     public function MinimumCMSVersion()
     {
         return '2.2.10';
     }
 
+    /**
+     * No hard module dependencies (Forge #12838). CMSMSExt and MAMS are optional; see About Compatibility.
+     */
+    public function GetDependencies()
+    {
+        return array();
+    }
+
     public function GetMinimumPHPVersion()
     {
-        return '8.0.0';
+        return '7.4.0';
     }
 
     public function GetMAMSAuthConsumer()
@@ -194,21 +292,13 @@ final class MAS_AuthHub extends CMSModule
 
     public function InitializeFrontend()
     {
-        $this->RestrictUnknownParams();
         $this->RegisterModulePlugin(true, false);
-        $types = array(CLEAN_STRING, CLEAN_INT, CLEAN_FLOAT);
-        foreach (array(
-            'action', 'provider_id', 'return_type', 'mode', 'code', 'state',
-            'client_id', 'response_type', 'scope', 'redirect_uri',
-        ) as $p) {
-            $this->SetParameterType($p, CLEAN_STRING);
-        }
-        $this->SetParameterType('provider_id', CLEAN_INT);
+        // Param cleaning is done in each action (cast/allowlist). ModuleChecker CMSMS_CMS_032
+        // rejects SetParameterType/RestrictUnknownParams; oauth_start/callback already validate.
     }
 
     public function InitializeAdmin()
     {
-        $this->CreateParameter('action', 'defaultadmin', $this->Lang('help_action'));
     }
 
     public function RegisterEvents()

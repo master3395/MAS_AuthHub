@@ -20,37 +20,105 @@ final class Mas_Ah_CmsLoginBridge
         return $key;
     }
 
+    /**
+     * Always land under admin_url after admin Discord/SSO.
+     * OAuth callback runs on frontend index.php (returnid=home); never follow that returnid.
+     */
     public static function redirectAfterLogin()
     {
         $config = cms_utils::get_config();
         $adminBase = rtrim((string) $config['admin_url'], '/');
+        $fallback = ($adminBase !== '') ? ($adminBase . '/index.php') : '/admin/index.php';
+        $target = $fallback;
+
         if (isset($_SESSION['login_redirect_to'])) {
             $url_ob = new \cms_url($_SESSION['login_redirect_to']);
             unset($_SESSION['login_redirect_to']);
             $url_ob->erase_queryvar('_s_');
             $url_ob->erase_queryvar('sp_');
-            $url_ob->set_queryvar(CMS_SECURE_PARAM_NAME, $_SESSION[CMS_USER_KEY]);
-            $to = (string) $url_ob;
-            if ($adminBase !== '' && stripos($to, $adminBase) !== 0) {
-                redirect($adminBase . '/index.php');
+            if (!empty($_SESSION[CMS_USER_KEY])) {
+                $url_ob->set_queryvar(CMS_SECURE_PARAM_NAME, $_SESSION[CMS_USER_KEY]);
             }
-            redirect($to);
+            $to = (string) $url_ob;
+            if (self::isAdminUrl($to, $adminBase)) {
+                $target = $to;
+            }
+        } else {
+            $homepage = \cms_userprefs::get_for_user($_SESSION['cms_userid'] ?? 0, 'homepage');
+            if ($homepage) {
+                try {
+                    $homepage = html_entity_decode((string) \CmsAdminUtils::get_session_url($homepage));
+                } catch (Throwable $e) {
+                    $homepage = '';
+                }
+                $home_l = strtolower((string) $homepage);
+                if ($homepage === '' || strpos($home_l, 'logout.php') !== false || strpos($home_l, 'login.php') !== false) {
+                    $homepage = '';
+                } elseif (!preg_match('#^https?://#i', $homepage)) {
+                    $homepage = $adminBase . '/' . ltrim($homepage, '/');
+                }
+                if ($homepage !== '' && self::isAdminUrl($homepage, $adminBase)) {
+                    $target = $homepage;
+                }
+            }
+            // Prefer Magal/core safe resolver when present (rejects /en/profile etc.).
+            if (class_exists('\\CMSMS\\Mfa\\AdminService', false)
+                && method_exists('\\CMSMS\\Mfa\\AdminService', 'safe_post_login_url')
+            ) {
+                try {
+                    $safe = (string) \CMSMS\Mfa\AdminService::safe_post_login_url(
+                        ($target !== $fallback) ? $target : null
+                    );
+                    if ($safe !== '' && self::isAdminUrl($safe, $adminBase)) {
+                        $target = $safe;
+                    }
+                } catch (Throwable $e) {
+                    // keep $target
+                }
+            }
         }
-        $homepage = \cms_userprefs::get_for_user($_SESSION['cms_userid'], 'homepage');
-        if (!$homepage) {
-            $homepage = $adminBase . '/index.php';
+
+        if (!self::isAdminUrl($target, $adminBase)) {
+            $target = $fallback;
         }
-        $homepage = html_entity_decode((string) \CmsAdminUtils::get_session_url($homepage));
-        $home_l = strtolower($homepage);
-        if ($homepage === '' || strpos($home_l, 'logout.php') !== false || strpos($home_l, 'login.php') !== false) {
-            $homepage = $adminBase . '/index.php';
-        } elseif (!preg_match('#^https?://#i', $homepage)) {
-            // OAuth callback runs on the frontend; relative admin paths must stay under admin_url.
-            $homepage = $adminBase . '/' . ltrim($homepage, '/');
-        } elseif ($adminBase !== '' && stripos($homepage, $adminBase) !== 0) {
-            // Never send admin SSO into a frontend member destination.
-            $homepage = $adminBase . '/index.php';
+
+        if (!empty($_SESSION[CMS_USER_KEY]) && strpos($target, CMS_SECURE_PARAM_NAME . '=') === false) {
+            $sep = (strpos($target, '?') !== false) ? '&' : '?';
+            $target .= $sep . CMS_SECURE_PARAM_NAME . '=' . rawurlencode((string) $_SESSION[CMS_USER_KEY]);
         }
-        redirect($homepage);
+
+        self::forceRedirect($target);
+    }
+
+    private static function isAdminUrl($url, $adminBase)
+    {
+        $url = (string) $url;
+        $adminBase = rtrim((string) $adminBase, '/');
+        if ($url === '' || $adminBase === '') {
+            return false;
+        }
+        if (stripos($url, $adminBase . '/') === 0) {
+            return true;
+        }
+        return strcasecmp(rtrim($url, '/'), $adminBase) === 0;
+    }
+
+    private static function forceRedirect($url)
+    {
+        $url = (string) $url;
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Location: ' . $url, true, 302);
+            exit;
+        }
+        // Frontend module actions may have already flushed output; JS fallback.
+        $safe = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+        echo '<script type="text/javascript">location.replace(' . json_encode($url) . ');</script>';
+        echo '<noscript><meta http-equiv="Refresh" content="0;URL=' . $safe . '"></noscript>';
+        echo '<p><a href="' . $safe . '">Continue to admin</a></p>';
+        exit;
     }
 }

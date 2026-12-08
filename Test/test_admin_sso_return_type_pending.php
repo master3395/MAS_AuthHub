@@ -42,6 +42,18 @@ if ($homepage !== $expectHome) {
     echo "OK absolute admin homepage\n";
 }
 
+// Frontend homepage / returnid must never win for admin SSO.
+$frontendHome = 'https://example.com/';
+$isAdmin = (stripos($frontendHome, $adminBase . '/') === 0)
+    || (strcasecmp(rtrim($frontendHome, '/'), $adminBase) === 0);
+$target = $isAdmin ? $frontendHome : ($adminBase . '/index.php');
+if ($target !== $adminBase . '/index.php') {
+    fwrite(STDERR, "FAIL frontend home must fall back to admin index got={$target}\n");
+    $fail++;
+} else {
+    echo "OK frontend home rejected for admin SSO\n";
+}
+
 // Simulate clearOAuthState wipe bug: return_type must be captured before unset.
 $session = array('mas_ah_return_type' => 'admin');
 $captured = $session['mas_ah_return_type'];

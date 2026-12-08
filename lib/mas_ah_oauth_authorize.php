@@ -17,13 +17,18 @@ final class Mas_Ah_OAuthAuthorize
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();
         }
-        $state = bin2hex(random_bytes(16));
+        $returnType = Mas_Ah_OAuthState::normalizeReturnType($context['return_type'] ?? 'mams');
+        if ($returnType === '') {
+            $returnType = 'mams';
+        }
+        // Sign return_type into state so frontend callback survives session loss (admin vs mams).
+        $state = Mas_Ah_OAuthState::issue($mod, $returnType);
         $verifier = bin2hex(random_bytes(32));
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         $_SESSION['mas_ah_oauth_state'] = $state;
         $_SESSION['mas_ah_oauth_pkce'] = $verifier;
         $_SESSION['mas_ah_oauth_provider'] = (int) $provider['id'];
-        $_SESSION['mas_ah_return_type'] = isset($context['return_type']) ? (string) $context['return_type'] : 'mams';
+        $_SESSION['mas_ah_return_type'] = $returnType;
         $promptValue = self::resolvePrompt($cfg, $context);
         $_SESSION['mas_ah_oauth_prompt'] = $promptValue;
         self::persistPending($mod, $provider, $state, $verifier, $promptValue);
@@ -84,16 +89,18 @@ final class Mas_Ah_OAuthAuthorize
         if ($priorPrompt !== 'none' || !empty($_SESSION['mas_ah_oauth_prompt_retried'])) {
             return null;
         }
-        // Restore return_type from pending BEFORE marking used / starting a new authorize.
+        // Restore return_type from signed state / pending BEFORE marking used / new authorize.
         // Session is often empty here (frontend callback after Discord, SameSite/session loss).
         // Defaulting to mams would turn an admin Discord button into a member /profile login.
-        $returnType = isset($_SESSION['mas_ah_return_type']) ? (string) $_SESSION['mas_ah_return_type'] : '';
-        if (strpos($returnType, '|') !== false) {
-            $returnType = (string) strtok($returnType, '|');
+        $returnType = Mas_Ah_OAuthState::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? '');
+        if ($returnType === '' && $state !== '') {
+            $returnType = Mas_Ah_OAuthState::parseReturnType($mod, $state);
         }
-        if (!in_array($returnType, array('admin', 'mams', 'mams_link'), true)) {
-            $fromPending = ($state !== '') ? self::returnTypeFromPending($mod, $state) : '';
-            $returnType = ($fromPending !== '') ? $fromPending : 'mams';
+        if ($returnType === '' && $state !== '') {
+            $returnType = self::returnTypeFromPending($mod, $state);
+        }
+        if ($returnType === '') {
+            $returnType = 'mams';
         }
         $_SESSION['mas_ah_return_type'] = $returnType;
         $_SESSION['mas_ah_oauth_prompt_retried'] = 1;
@@ -118,6 +125,12 @@ final class Mas_Ah_OAuthAuthorize
 
     private static function resolvePrompt(array $cfg, array $context)
     {
+        $returnType = Mas_Ah_OAuthState::normalizeReturnType($context['return_type'] ?? '');
+        // Admin Discord SSO must not use prompt=none: silent failure + used pending
+        // left callbacks with no session on the frontend homepage (returnid home).
+        if ($returnType === 'admin') {
+            return '';
+        }
         if (isset($cfg['prompt']) && is_string($cfg['prompt']) && $cfg['prompt'] !== '') {
             return (string) $cfg['prompt'];
         }
@@ -193,12 +206,8 @@ final class Mas_Ah_OAuthAuthorize
             if (empty($pending['scopes'])) {
                 return '';
             }
-            $scopeMeta = (string) $pending['scopes'];
-            $returnType = $scopeMeta;
-            if (strpos($scopeMeta, '|') !== false) {
-                $returnType = (string) strtok($scopeMeta, '|');
-            }
-            if (in_array($returnType, array('admin', 'mams', 'mams_link'), true)) {
+            $returnType = Mas_Ah_OAuthState::normalizeReturnType((string) $pending['scopes']);
+            if ($returnType !== '') {
                 return $returnType;
             }
         } catch (Throwable $e) {

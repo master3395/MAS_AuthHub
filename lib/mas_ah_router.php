@@ -66,13 +66,13 @@ final class Mas_Ah_Router
         $sessionOk = ($state !== '' && isset($_SESSION['mas_ah_oauth_state'])
             && hash_equals((string) $_SESSION['mas_ah_oauth_state'], $state));
         $pending = null;
-        // Always prefer sso_pending scopes for return_type when state matches (admin vs mams).
-        // Session alone can be wrong after prompt=none retry or partial session loss.
+        // Prefer unused pending; if already marked used (retry race), still recover PKCE/return_type.
         if ($state !== '') {
             try {
                 $pending = $mod->GetDb()->GetRow(
                     'SELECT * FROM ' . Mas_Ah_Tables::oauthAuthCodes()
-                    . ' WHERE code = ? AND client_id = ? AND used = 0 AND expires_at >= ? LIMIT 1',
+                    . ' WHERE code = ? AND client_id = ? AND expires_at >= ?'
+                    . ' ORDER BY used ASC, id DESC LIMIT 1',
                     array($state, 'sso_pending', time())
                 );
             } catch (Throwable $e) {
@@ -80,34 +80,41 @@ final class Mas_Ah_Router
                 $pending = null;
             }
         }
+        // Signed state carries return_type even when PHP session is empty after Discord.
+        // PKCE still requires session or sso_pending row (verifier lives in pending.redirect_uri).
+        $fromState = ($state !== '') ? Mas_Ah_OAuthState::parseReturnType($mod, $state) : '';
         if (!$sessionOk && empty($pending)) {
             Mas_Ah_Audit::log($mod, 'oauth.state_mismatch', 'error', array(
                 'has_state' => ($state !== ''),
                 'has_session' => isset($_SESSION['mas_ah_oauth_state']),
+                'signed_return_type' => ($fromState !== ''),
             ), 0, (int) $provider['id']);
             return array('error' => 'invalid_state');
         }
+        $fromPending = '';
         if (!empty($pending)) {
             if (!$sessionOk || empty($_SESSION['mas_ah_oauth_pkce'])) {
                 $_SESSION['mas_ah_oauth_pkce'] = (string) ($pending['redirect_uri'] ?? '');
             }
             $scopeMeta = (string) ($pending['scopes'] ?? 'mams');
-            $_SESSION['mas_ah_return_type'] = self::normalizeReturnType($scopeMeta);
+            $fromPending = self::normalizeReturnType($scopeMeta);
             if (preg_match('/\|prompt=([^|]+)/', $scopeMeta, $pm)) {
                 $_SESSION['mas_ah_oauth_prompt'] = (string) $pm[1];
             }
             $_SESSION['mas_ah_oauth_state'] = $state;
-            try {
-                $mod->GetDb()->Execute(
-                    'UPDATE ' . Mas_Ah_Tables::oauthAuthCodes() . ' SET used = 1 WHERE id = ?',
-                    array((int) $pending['id'])
-                );
-            } catch (Throwable $e) {
-                error_log('MAS_AuthHub oauth pending mark-used: ' . $e->getMessage());
-            }
-        } else {
-            $_SESSION['mas_ah_return_type'] = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? 'mams');
         }
+        $fromSession = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? '');
+        // Priority: signed state > pending scopes > session (session alone was wrong after Discord).
+        if ($fromState !== '') {
+            $resolvedType = $fromState;
+        } elseif ($fromPending !== '') {
+            $resolvedType = $fromPending;
+        } elseif ($fromSession !== '') {
+            $resolvedType = $fromSession;
+        } else {
+            $resolvedType = 'mams';
+        }
+        $_SESSION['mas_ah_return_type'] = $resolvedType;
         $code = isset($params['code']) ? (string) $params['code'] : '';
         if ($code === '') {
             $rawCode = filter_input(INPUT_GET, 'code', FILTER_UNSAFE_RAW);
@@ -148,24 +155,40 @@ final class Mas_Ah_Router
             Mas_Ah_Session::clearOAuthState();
             return array('error' => 'token_exchange_failed');
         }
+        // Mark pending used only after a successful token exchange (keeps PKCE recoverable on failure).
+        if (!empty($pending) && (int) ($pending['used'] ?? 0) === 0) {
+            try {
+                $mod->GetDb()->Execute(
+                    'UPDATE ' . Mas_Ah_Tables::oauthAuthCodes() . ' SET used = 1 WHERE id = ?',
+                    array((int) $pending['id'])
+                );
+            } catch (Throwable $e) {
+                error_log('MAS_AuthHub oauth pending mark-used: ' . $e->getMessage());
+            }
+        }
         $profile = self::fetchUserProfile($cfg, $tokenBody, $oidc);
         // Capture return_type BEFORE clearOAuthState() (it unsets mas_ah_return_type).
-        // Reading after clear made every Discord admin SSO finalize as mams → /en/profile.
-        $returnType = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? 'mams');
+        $returnType = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? $resolvedType);
+        if ($returnType === '') {
+            $returnType = 'mams';
+        }
+        Mas_Ah_Audit::log($mod, 'oauth.callback_resolved', 'info', array(
+            'return_type' => $returnType,
+            'from_state' => ($fromState !== ''),
+            'from_pending' => ($fromPending !== ''),
+            'had_session' => $sessionOk,
+        ), 0, (int) $provider['id']);
         Mas_Ah_Session::clearOAuthState();
         return self::finalizeFederatedLogin($mod, $provider, $profile, $returnType);
     }
 
     /**
-     * Normalize return_type from session/pending (strip |prompt= meta; default mams).
+     * Normalize return_type from session/pending (strip |prompt= meta; empty if unknown).
      */
     private static function normalizeReturnType($raw)
     {
-        $returnType = (string) $raw;
-        if (strpos($returnType, '|') !== false) {
-            $returnType = (string) strtok($returnType, '|');
-        }
-        return in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
+        $normalized = Mas_Ah_OAuthState::normalizeReturnType($raw);
+        return $normalized !== '' ? $normalized : '';
     }
 
     /**
@@ -227,7 +250,10 @@ final class Mas_Ah_Router
 
     public static function finalizeFederatedLogin(CMSModule $mod, array $provider, array $profile, $returnType)
     {
-        $returnType = in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
+        $returnType = self::normalizeReturnType($returnType);
+        if ($returnType === '') {
+            $returnType = 'mams';
+        }
         $sub = (string) ($profile['sub'] ?? '');
         $email = strtolower(trim((string) ($profile['email'] ?? '')));
         $link = Mas_Ah_UserLink::findByExternal($mod, (int) $provider['id'], $sub);

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.15 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO no longer lands on the website homepage (`index.php` / `returnid` home) after the frontend OAuth callback.
+- Sign `return_type` (admin vs mams) into the OAuth `state` so admin vs member intent survives PHP session loss on Discord return.
+- Skip `prompt=none` for admin SSO (avoids interactive-retry races that burned `sso_pending` and caused `oauth.state_mismatch` on the home page).
+- Defer marking `sso_pending` used until after a successful token exchange; allow recovering PKCE from a just-used pending row.
+- Force post-login redirect under `admin_url` (core `safe_post_login_url` when present), independent of frontend `cntnt01returnid`.
+
 ## 1.0.6 - 07/08/2026
 
 ### Security
