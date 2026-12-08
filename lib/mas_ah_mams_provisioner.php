@@ -108,11 +108,12 @@ final class Mas_Ah_MamsProvisioner
             @session_start();
         }
 
-        // Legacy hook if a fork exposes it.
-        if (method_exists($mams, 'SetSessionUser') && is_callable(array($mams, 'SetSessionUser'))) {
+        // Legacy hook if a fork exposes a real SetSessionUser (not MAMS __call no-op).
+        // Do not use is_callable alone: Magal MAMS __call makes unknown methods "callable".
+        if (method_exists($mams, 'SetSessionUser')) {
             try {
                 $mams->SetSessionUser($mamsUid);
-                if (method_exists($mams, 'LoggedInId') && (int) $mams->LoggedInId() === $mamsUid) {
+                if (is_callable(array($mams, 'LoggedInId')) && (int) $mams->LoggedInId() === $mamsUid) {
                     return true;
                 }
             } catch (Throwable $e) {
@@ -209,9 +210,11 @@ final class Mas_Ah_MamsProvisioner
             }
         }
 
-        if (method_exists($mams, 'LoggedInId') && (int) $mams->LoggedInId() !== $mamsUid) {
+        // LoggedInId is provided via MAMS __call -> manipulator (method_exists is false).
+        $logged = is_callable(array($mams, 'LoggedInId')) ? (int) $mams->LoggedInId() : 0;
+        if ($logged !== $mamsUid) {
             Mas_Ah_Audit::log($mod, 'mams.session_verify_failed', 'error', array(
-                'logged' => (int) $mams->LoggedInId(),
+                'logged' => $logged,
             ), $mamsUid, 0);
             return false;
         }
