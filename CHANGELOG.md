@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.17 - 08/12/2026
+
+### Changed
+
+- Discord admin login is **opt-in per admin** (My Account → Security → Enable Discord for admin login). Default off.
+- Until at least one active admin opts in, `/admin/login.php` shows a disabled Discord notice instead of a working button.
+- OAuth callback rejects admin Discord SSO when the linked CMS user has not opted in.
+- Admin Log records `Logged In (Discord)` / Discord + MFA factor when core MFA audit helpers are present.
+
 ## 1.0.16 - 08/12/2026
 
 ### Fixed

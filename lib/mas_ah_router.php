@@ -23,6 +23,9 @@ final class Mas_Ah_Router
         if ($returnType === 'admin' && !Mas_Ah_Policy::allowAdminSso($mod)) {
             return array('error' => 'admin_sso_disabled');
         }
+        if ($returnType === 'admin' && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
+            return array('error' => 'admin_discord_opt_in_required');
+        }
         if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_Policy::allowMamsSso($mod)) {
             return array('error' => 'mams_sso_disabled');
         }
@@ -321,6 +324,10 @@ final class Mas_Ah_Router
         $user = $userops->LoadUserByID($cmsUserId);
         if (!$user || !Mas_Ah_Policy::cmsUserAllowed($mod, $user)) {
             return array('error' => 'access_denied');
+        }
+        if (!Mas_Ah_Policy::userAdminDiscordEnabled($cmsUserId)) {
+            Mas_Ah_Audit::log($mod, 'admin.sso_discord_not_enabled', 'warning', array(), $cmsUserId, (int) $provider['id']);
+            return array('error' => 'admin_discord_not_enabled');
         }
         Mas_Ah_UserLink::upsert($mod, array(
             'provider_id' => (int) $provider['id'],

@@ -47,6 +47,15 @@ final class Mas_Ah_AdminLoginUi
         if (count($providers) < 1) {
             return $payload;
         }
+        // Discord admin SSO is per-user opt-in (My Account → Security). Until at least
+        // one active admin enables it, do not offer Discord on /admin/login.php.
+        if (!Mas_Ah_Policy::anyAdminDiscordEnabled()) {
+            self::$injectHtml = self::renderDisabledDiscordHtml($mod);
+            if (self::$injectHtml !== '') {
+                self::registerSmartyFilter();
+            }
+            return $payload;
+        }
         $mode = (string) $mod->GetPreference('mas_ah_admin_sso_mode', 'buttons');
         if ($mode === 'redirect' && !self::isPasswordRecoveryRequest()) {
             $providerId = self::resolveRedirectProviderId($mod, $providers);
@@ -62,6 +71,21 @@ final class Mas_Ah_AdminLoginUi
             self::registerSmartyFilter();
         }
         return $payload;
+    }
+
+    /**
+     * Disabled Discord notice when global admin SSO is on but no admin opted in.
+     */
+    private static function renderDisabledDiscordHtml(CMSModule $mod)
+    {
+        $heading = cms_htmlentities($mod->Lang('sso_login_with'));
+        $msg = cms_htmlentities($mod->Lang('admin_discord_opt_in_required'));
+        return '<div class="mas-authhub-admin-sso mas-authhub-admin-sso--disabled" role="note" aria-label="'
+            . $heading . '"'
+            . ' style="margin:1em 0;padding:1em;border:1px solid #ccc;border-radius:6px;background:rgba(0,0,0,.03);opacity:.9;">'
+            . '<p class="mas-authhub-sso-heading"><strong>' . $heading . '</strong></p>'
+            . '<p class="mas-authhub-sso-disabled-msg" style="margin:0.5em 0 0;">' . $msg . '</p>'
+            . '</div>';
     }
 
     /**

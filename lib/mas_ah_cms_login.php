@@ -21,6 +21,14 @@ final class Mas_Ah_CmsLoginBridge
         $loginOps = \CMSMS\LoginOperations::get_instance();
         $loginOps->initialize_authentication($user);
 
+        if (class_exists('\\CMSMS\\Mfa\\AdminService', false)
+            && method_exists('\\CMSMS\\Mfa\\AdminService', 'set_login_primary')
+        ) {
+            \CMSMS\Mfa\AdminService::set_login_primary('Discord');
+        } else {
+            $_SESSION['cms_login_primary'] = 'Discord';
+        }
+
         // Same gate as admin/login.php: enrolled MFA stays pending and challenges under /admin/.
         if (class_exists('\\CMSMS\\HookManager', false)) {
             \CMSMS\HookManager::do_hook('Core::LoginVerified', array('user' => $user));
@@ -41,7 +49,15 @@ final class Mas_Ah_CmsLoginBridge
         $GLOBALS['password'] = 'authhub-sso-ok';
 
         $key = $loginOps->finalize_authentication($user);
-        audit($user->id, 'Admin Username: ' . $user->username, 'Logged In via MAS_AuthHub');
+        $loginAction = 'Logged In (Discord)';
+        if (class_exists('\\CMSMS\\Mfa\\AdminService', false)
+            && method_exists('\\CMSMS\\Mfa\\AdminService', 'login_audit_action')
+        ) {
+            $loginAction = \CMSMS\Mfa\AdminService::login_audit_action('', true);
+        } else {
+            unset($_SESSION['cms_login_primary']);
+        }
+        audit($user->id, 'Admin Username: ' . $user->username, $loginAction);
         return array('key' => $key);
     }
 

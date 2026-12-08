@@ -77,6 +77,8 @@ if (!empty($result['error']) && $result['error'] === 'already_linked_other') {
     $msg = 'That Discord account is already linked to a different member. Unlink it there first, or sign in with Discord.';
 } elseif (!empty($result['error']) && $result['error'] === 'login_required') {
     $msg = 'Please sign in with your password first, then link Discord from Account settings.';
+} elseif (!empty($result['error']) && ($result['error'] === 'admin_discord_not_enabled' || $result['error'] === 'admin_discord_opt_in_required')) {
+    $msg = $this->Lang('error_admin_discord_not_enabled');
 } elseif (!empty($result['error']) && $result['error'] === 'no_admin_account') {
     $msg = 'No CMS admin account is linked to this Discord login. Sign in with your admin password, or link Discord to your admin user in AuthHub.';
 } elseif (!empty($result['error']) && $result['error'] === 'access_denied') {
