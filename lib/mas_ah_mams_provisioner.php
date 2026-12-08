@@ -288,9 +288,32 @@ final class Mas_Ah_MamsProvisioner
         $username = self::uniqueUsername($mams, $profile, $email, $sub);
         // Random unusable password: Discord/SSO-only members should use Connect Discord / SSO, not this secret.
         $password = bin2hex(random_bytes(32));
+        // Magal MAMS AddUser($name, $password, $expires) returns [bool, uid|message].
+        $expires = strtotime('+20 years');
+        if ($expires < 1) {
+            $expires = time() + (20 * 365 * 24 * 3600);
+        }
         $uid = 0;
-        if (method_exists($mams, 'AddUser')) {
-            $uid = (int) $mams->AddUser($username, $password, $email);
+        if (is_callable(array($mams, 'AddUser'))) {
+            try {
+                $res = $mams->AddUser($username, $password, $expires);
+                if (is_array($res)) {
+                    if (!empty($res[0])) {
+                        $uid = (int) ($res[1] ?? 0);
+                    } else {
+                        Mas_Ah_Audit::log($mod, 'mams.jit_adduser_failed', 'error', array(
+                            'msg' => is_scalar($res[1] ?? null) ? (string) $res[1] : 'adduser_failed',
+                        ), 0, (int) ($provider['id'] ?? 0));
+                    }
+                } else {
+                    $uid = (int) $res;
+                }
+            } catch (Throwable $e) {
+                Mas_Ah_Audit::log($mod, 'mams.jit_adduser_exception', 'error', array(
+                    'msg' => $e->getMessage(),
+                ), 0, (int) ($provider['id'] ?? 0));
+                $uid = 0;
+            }
         }
         if ($uid < 1) {
             return 0;
