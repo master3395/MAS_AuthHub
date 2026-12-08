@@ -1,7 +1,5 @@
 <?php
-if (!defined('CMS_VERSION')) {
-    exit;
-}
+if (!defined('CMS_VERSION')) exit;
 
 final class Mas_Ah_Router
 {
@@ -21,11 +19,11 @@ final class Mas_Ah_Router
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();
         }
-        $returnType = in_array($returnType, array('admin', 'mams'), true) ? $returnType : 'mams';
+        $returnType = in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
         if ($returnType === 'admin' && !Mas_Ah_Policy::allowAdminSso($mod)) {
             return array('error' => 'admin_sso_disabled');
         }
-        if ($returnType === 'mams' && !Mas_Ah_Policy::allowMamsSso($mod)) {
+        if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_Policy::allowMamsSso($mod)) {
             return array('error' => 'mams_sso_disabled');
         }
         $_SESSION['mas_ah_return_type'] = $returnType;
@@ -38,40 +36,15 @@ final class Mas_Ah_Router
 
     public static function buildOAuthAuthorizeUrl(CMSModule $mod, array $provider, array $context, $oidc)
     {
-        $cfg = $provider['config'] ?? array();
-        $authUrl = isset($cfg['authorize_url']) ? (string) $cfg['authorize_url'] : '';
-        $clientId = isset($cfg['client_id']) ? (string) $cfg['client_id'] : '';
-        if ($authUrl === '' || $clientId === '') {
-            return '';
-        }
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            @session_start();
-        }
-        $state = bin2hex(random_bytes(16));
-        $verifier = bin2hex(random_bytes(32));
-        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
-        $_SESSION['mas_ah_oauth_state'] = $state;
-        $_SESSION['mas_ah_oauth_pkce'] = $verifier;
-        $_SESSION['mas_ah_oauth_provider'] = (int) $provider['id'];
-        $_SESSION['mas_ah_return_type'] = isset($context['return_type']) ? (string) $context['return_type'] : 'mams';
-        $redirectUri = Mas_Ah_Config::moduleActionUrl($mod, 'oauth_callback', array(
-            'provider_id' => (int) $provider['id'],
-        ));
-        $scope = isset($cfg['scope']) ? (string) $cfg['scope'] : ($oidc ? 'openid profile email' : 'profile email');
-        $params = array(
-            'client_id' => $clientId,
-            'response_type' => 'code',
-            'redirect_uri' => $redirectUri,
-            'scope' => $scope,
-            'state' => $state,
-            'code_challenge' => $challenge,
-            'code_challenge_method' => 'S256',
-        );
-        if ($oidc && !empty($cfg['nonce'])) {
-            $params['nonce'] = bin2hex(random_bytes(8));
-            $_SESSION['mas_ah_oauth_nonce'] = $params['nonce'];
-        }
-        return $authUrl . (strpos($authUrl, '?') === false ? '?' : '&') . http_build_query($params);
+        return Mas_Ah_OAuthAuthorize::buildUrl($mod, $provider, $context, $oidc);
+    }
+
+    /**
+     * @return array{redirect?:string}|null
+     */
+    public static function maybeRetryInteractiveOAuth(CMSModule $mod, array $provider, array $params)
+    {
+        return Mas_Ah_OAuthAuthorize::maybeRetryInteractive($mod, $provider, $params);
     }
 
     public static function handleOAuthCallback(CMSModule $mod, array $provider, array $params, array $context, $oidc)
@@ -82,13 +55,77 @@ final class Mas_Ah_Router
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();
         }
+        // Providers return unprefixed query args; prefer $params, fall back to GET.
         $state = isset($params['state']) ? (string) $params['state'] : '';
-        if ($state === '' || !isset($_SESSION['mas_ah_oauth_state']) || !hash_equals($_SESSION['mas_ah_oauth_state'], $state)) {
-            Mas_Ah_Audit::log($mod, 'oauth.state_mismatch', 'error', array(), 0, (int) $provider['id']);
+        if ($state === '') {
+            $rawState = filter_input(INPUT_GET, 'state', FILTER_UNSAFE_RAW);
+            if (is_string($rawState) && $rawState !== '') {
+                $state = $rawState;
+            }
+        }
+        $sessionOk = ($state !== '' && isset($_SESSION['mas_ah_oauth_state'])
+            && hash_equals((string) $_SESSION['mas_ah_oauth_state'], $state));
+        $pending = null;
+        // Always prefer sso_pending scopes for return_type when state matches (admin vs mams).
+        // Session alone can be wrong after prompt=none retry or partial session loss.
+        if ($state !== '') {
+            try {
+                $pending = $mod->GetDb()->GetRow(
+                    'SELECT * FROM ' . Mas_Ah_Tables::oauthAuthCodes()
+                    . ' WHERE code = ? AND client_id = ? AND used = 0 AND expires_at >= ? LIMIT 1',
+                    array($state, 'sso_pending', time())
+                );
+            } catch (Throwable $e) {
+                error_log('MAS_AuthHub oauth pending lookup: ' . $e->getMessage());
+                $pending = null;
+            }
+        }
+        if (!$sessionOk && empty($pending)) {
+            Mas_Ah_Audit::log($mod, 'oauth.state_mismatch', 'error', array(
+                'has_state' => ($state !== ''),
+                'has_session' => isset($_SESSION['mas_ah_oauth_state']),
+            ), 0, (int) $provider['id']);
             return array('error' => 'invalid_state');
+        }
+        if (!empty($pending)) {
+            if (!$sessionOk || empty($_SESSION['mas_ah_oauth_pkce'])) {
+                $_SESSION['mas_ah_oauth_pkce'] = (string) ($pending['redirect_uri'] ?? '');
+            }
+            $scopeMeta = (string) ($pending['scopes'] ?? 'mams');
+            $_SESSION['mas_ah_return_type'] = self::normalizeReturnType($scopeMeta);
+            if (preg_match('/\|prompt=([^|]+)/', $scopeMeta, $pm)) {
+                $_SESSION['mas_ah_oauth_prompt'] = (string) $pm[1];
+            }
+            $_SESSION['mas_ah_oauth_state'] = $state;
+            try {
+                $mod->GetDb()->Execute(
+                    'UPDATE ' . Mas_Ah_Tables::oauthAuthCodes() . ' SET used = 1 WHERE id = ?',
+                    array((int) $pending['id'])
+                );
+            } catch (Throwable $e) {
+                error_log('MAS_AuthHub oauth pending mark-used: ' . $e->getMessage());
+            }
+        } else {
+            $_SESSION['mas_ah_return_type'] = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? 'mams');
         }
         $code = isset($params['code']) ? (string) $params['code'] : '';
         if ($code === '') {
+            $rawCode = filter_input(INPUT_GET, 'code', FILTER_UNSAFE_RAW);
+            if (is_string($rawCode) && $rawCode !== '') {
+                $code = $rawCode;
+            }
+        }
+        if ($code === '') {
+            $oauthError = isset($params['error']) ? (string) $params['error'] : '';
+            if ($oauthError === '') {
+                $rawErr = filter_input(INPUT_GET, 'error', FILTER_UNSAFE_RAW);
+                if (is_string($rawErr) && $rawErr !== '') {
+                    $oauthError = $rawErr;
+                }
+            }
+            if ($oauthError !== '') {
+                return array('error' => 'oauth_provider_error', 'oauth_error' => $oauthError);
+            }
             return array('error' => 'missing_code');
         }
         $cfg = $provider['config'] ?? array();
@@ -112,8 +149,23 @@ final class Mas_Ah_Router
             return array('error' => 'token_exchange_failed');
         }
         $profile = self::fetchUserProfile($cfg, $tokenBody, $oidc);
+        // Capture return_type BEFORE clearOAuthState() (it unsets mas_ah_return_type).
+        // Reading after clear made every Discord admin SSO finalize as mams → /en/profile.
+        $returnType = self::normalizeReturnType($_SESSION['mas_ah_return_type'] ?? 'mams');
         Mas_Ah_Session::clearOAuthState();
-        return self::finalizeFederatedLogin($mod, $provider, $profile, $_SESSION['mas_ah_return_type'] ?? 'mams');
+        return self::finalizeFederatedLogin($mod, $provider, $profile, $returnType);
+    }
+
+    /**
+     * Normalize return_type from session/pending (strip |prompt= meta; default mams).
+     */
+    private static function normalizeReturnType($raw)
+    {
+        $returnType = (string) $raw;
+        if (strpos($returnType, '|') !== false) {
+            $returnType = (string) strtok($returnType, '|');
+        }
+        return in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
     }
 
     /**
@@ -135,27 +187,47 @@ final class Mas_Ah_Router
                 }
             }
         }
-        if ($sub === '' && !empty($cfg['userinfo_url'])) {
+        $username = '';
+        // Discord (and many OAuth2 IdPs) need userinfo even when an id_token sub exists.
+        if (!empty($cfg['userinfo_url']) && ($sub === '' || $email === '' || $name === '')) {
             $info = self::httpGetJson((string) $cfg['userinfo_url'], (string) $tokenBody['access_token']);
             if (is_array($info)) {
-                $sub = isset($info['sub']) ? (string) $info['sub'] : (isset($info['id']) ? (string) $info['id'] : '');
+                if ($sub === '') {
+                    $sub = isset($info['sub']) ? (string) $info['sub'] : (isset($info['id']) ? (string) $info['id'] : '');
+                }
                 if ($email === '' && isset($info['email'])) {
                     $email = (string) $info['email'];
                 }
+                // Discord uses username / global_name; OIDC uses name.
+                if (isset($info['username'])) {
+                    $username = (string) $info['username'];
+                }
+                if ($name === '' && isset($info['global_name']) && (string) $info['global_name'] !== '') {
+                    $name = (string) $info['global_name'];
+                }
                 if ($name === '' && isset($info['name'])) {
                     $name = (string) $info['name'];
+                }
+                if ($name === '' && $username !== '') {
+                    $name = $username;
                 }
             }
         }
         if ($sub === '') {
             $sub = hash('sha256', (string) $tokenBody['access_token']);
         }
-        return array('sub' => $sub, 'email' => $email, 'name' => $name, 'token' => $tokenBody);
+        return array(
+            'sub' => $sub,
+            'email' => $email,
+            'name' => $name,
+            'username' => $username,
+            'token' => $tokenBody,
+        );
     }
 
     public static function finalizeFederatedLogin(CMSModule $mod, array $provider, array $profile, $returnType)
     {
-        $returnType = in_array($returnType, array('admin', 'mams'), true) ? $returnType : 'mams';
+        $returnType = in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
         $sub = (string) ($profile['sub'] ?? '');
         $email = strtolower(trim((string) ($profile['email'] ?? '')));
         $link = Mas_Ah_UserLink::findByExternal($mod, (int) $provider['id'], $sub);
@@ -165,7 +237,34 @@ final class Mas_Ah_Router
         if ($returnType === 'admin') {
             return self::finalizeAdmin($mod, $provider, $profile, $link, $sub, $email);
         }
+        if ($returnType === 'mams_link') {
+            return self::finalizeMamsLink($mod, $provider, $profile, $link, $sub, $email);
+        }
         return self::finalizeMams($mod, $provider, $profile, $link, $sub, $email);
+    }
+
+    private static function finalizeMamsLink(CMSModule $mod, array $provider, array $profile, $link, $sub, $email)
+    {
+        $mams = cms_utils::get_module('MAMS');
+        if (!$mams || (int) $mams->LoggedInId() < 1) {
+            Mas_Ah_Audit::log($mod, 'mams.link_requires_login', 'warning', array('sub' => $sub), 0, (int) $provider['id']);
+            return array('error' => 'login_required');
+        }
+        $mamsUid = (int) $mams->LoggedInId();
+        if ($link && (int) ($link['mams_user_id'] ?? 0) > 0 && (int) $link['mams_user_id'] !== $mamsUid) {
+            Mas_Ah_Audit::log($mod, 'mams.link_conflict', 'warning', array('sub' => $sub, 'other' => (int) $link['mams_user_id']), $mamsUid, (int) $provider['id']);
+            return array('error' => 'already_linked_other');
+        }
+        Mas_Ah_UserLink::upsert($mod, array(
+            'provider_id' => (int) $provider['id'],
+            'external_sub' => $sub,
+            'mams_user_id' => $mamsUid,
+            'email' => $email,
+            'attrs_json' => $profile,
+        ));
+        Mas_Ah_MamsProvisioner::finalizeMamsLogin($mod, $mamsUid, $provider, $sub);
+        Mas_Ah_Audit::log($mod, 'mams.link_success', 'info', array(), $mamsUid, (int) $provider['id']);
+        return array('success' => true, 'type' => 'mams_link');
     }
 
     private static function finalizeAdmin(CMSModule $mod, array $provider, array $profile, $link, $sub, $email)
@@ -176,6 +275,16 @@ final class Mas_Ah_Router
             $u = $userops->LoadUserByUsername($email);
             if ($u && $u->id) {
                 $cmsUserId = (int) $u->id;
+            } else {
+                // Username often differs from Discord email; match cms_users.email.
+                $db = $mod->GetDb();
+                $uid = (int) $db->GetOne(
+                    'SELECT user_id FROM ' . cms_db_prefix() . 'users WHERE LOWER(email) = ? AND active = 1 LIMIT 1',
+                    array($email)
+                );
+                if ($uid > 0) {
+                    $cmsUserId = $uid;
+                }
             }
         }
         if ($cmsUserId < 1) {
@@ -194,7 +303,14 @@ final class Mas_Ah_Router
             'email' => $email,
             'attrs_json' => $profile,
         ));
-        Mas_Ah_CmsLoginBridge::loginCmsUser($user);
+        try {
+            Mas_Ah_CmsLoginBridge::loginCmsUser($user);
+        } catch (Throwable $e) {
+            Mas_Ah_Audit::log($mod, 'admin.sso_login_failed', 'error', array(
+                'msg' => $e->getMessage(),
+            ), $cmsUserId, (int) $provider['id']);
+            return array('error' => 'admin_login_failed');
+        }
         Mas_Ah_Session::startHubSession($mod, array('cms_user_id' => $cmsUserId, 'provider_id' => (int) $provider['id']));
         Mas_Ah_Audit::log($mod, 'admin.sso_success', 'info', array(), $cmsUserId, (int) $provider['id']);
         return array('success' => true, 'type' => 'admin', 'redirect_admin' => true);
@@ -307,7 +423,6 @@ final class Mas_Ah_Router
             CURLOPT_HTTPHEADER => array('Accept: application/json'),
         ));
         $body = curl_exec($ch);
-        curl_close($ch);
         if ($body === false) {
             return null;
         }
@@ -330,7 +445,6 @@ final class Mas_Ah_Router
             ),
         ));
         $body = curl_exec($ch);
-        curl_close($ch);
         if ($body === false) {
             return null;
         }

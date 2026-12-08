@@ -2,9 +2,7 @@
 /**
  * Autoload AuthHub library classes (no Composer required for core).
  */
-if (!defined('CMS_VERSION')) {
-    exit;
-}
+if (!defined('CMS_VERSION')) exit;
 
 if (defined('MAS_AH_LOADER_DONE')) {
     return;
@@ -18,6 +16,8 @@ $files = array(
     'mas_ah_crypto.php',
     'mas_ah_audit.php',
     'mas_ah_user_link.php',
+    'mas_ah_mams_login_methods.php',
+    'mas_ah_admin_mams_links_ui.php',
     'mas_ah_session.php',
     'mas_ah_token_store.php',
     'mas_ah_policy.php',
@@ -33,6 +33,7 @@ $files = array(
     'server/mas_ah_oauth_server.php',
     'server/mas_ah_oidc_discovery.php',
     'mas_ah_webauthn.php',
+    'mas_ah_oauth_authorize.php',
     'mas_ah_router.php',
     'mas_ah_mams_provisioner.php',
     'mas_ah_mams_events.php',
@@ -44,9 +45,4 @@ foreach ($files as $f) {
     if (is_readable($path)) {
         require_once $path;
     }
-}
-
-$vendor = dirname($base) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
-if (is_readable($vendor)) {
-    require_once $vendor;
 }
