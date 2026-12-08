@@ -73,6 +73,60 @@ if (version_compare($old, '1.0.10', '<')) {
 // (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
 // so Core::LoginAttempted hooks never register and the admin Discord button disappears.
 
+if (version_compare($old, '1.0.20', '<')) {
+    // Ensure existing providers have login_scope (default both) and known brand/preset hints.
+    try {
+        $db = $this->GetDb();
+        $rows = $db->GetArray('SELECT id, name, driver, config_json FROM ' . Mas_Ah_Tables::providers());
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $cfg = json_decode((string) ($row['config_json'] ?? '{}'), true);
+                if (!is_array($cfg)) {
+                    $cfg = array();
+                }
+                $changed = false;
+                if (!isset($cfg['login_scope']) || $cfg['login_scope'] === '') {
+                    $cfg['login_scope'] = 'both';
+                    $changed = true;
+                }
+                $brand = Mas_Ah_ProviderBrand::key(
+                    (string) ($row['name'] ?? ''),
+                    (string) ($row['driver'] ?? ''),
+                    $cfg
+                );
+                if (!isset($cfg['brand']) || $cfg['brand'] === '') {
+                    $cfg['brand'] = $brand;
+                    $changed = true;
+                }
+                if ((!isset($cfg['preset']) || $cfg['preset'] === '')
+                    && in_array($brand, array('discord', 'facebook', 'google', 'roblox', 'twitter'), true)
+                ) {
+                    $cfg['preset'] = $brand;
+                    $changed = true;
+                }
+                if ($brand === 'twitter' && (!isset($cfg['token_auth']) || $cfg['token_auth'] === '')) {
+                    $cfg['token_auth'] = 'basic';
+                    $changed = true;
+                }
+                if ($changed) {
+                    $db->Execute(
+                        'UPDATE ' . Mas_Ah_Tables::providers() . ' SET config_json = ?, updated = ? WHERE id = ?',
+                        array(
+                            json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                            time(),
+                            (int) $row['id'],
+                        )
+                    );
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.20 provider scope migrate: ' . $e->getMessage());
+    } catch (Exception $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.20 provider scope migrate: ' . $e->getMessage());
+    }
+}
+
 require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
 mas_require_mas_admin_ui();
 Mas_Admin_Ui::ensureIconGif($this);

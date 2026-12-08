@@ -43,22 +43,27 @@ final class Mas_Ah_AdminLoginUi
         if (!($mod instanceof CMSModule) || !Mas_Ah_Policy::allowAdminSso($mod)) {
             return $payload;
         }
-        $providers = self::enabledFederatedProviders($mod);
-        if (count($providers) < 1) {
-            return $payload;
+        $providers = self::enabledAdminProviders($mod);
+        $discordBlocked = self::discordAdminBlockedNotice($mod, $providers);
+        $usable = array();
+        foreach ($providers as $row) {
+            $cfg = Mas_Ah_ProviderScope::configOf($row);
+            $brand = Mas_Ah_ProviderBrand::key((string) ($row['name'] ?? ''), (string) ($row['driver'] ?? ''), $cfg);
+            if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
+                continue;
+            }
+            $usable[] = $row;
         }
-        // Discord admin SSO is per-user opt-in (My Account → Security). Until at least
-        // one active admin enables it, do not offer Discord on /admin/login.php.
-        if (!Mas_Ah_Policy::anyAdminDiscordEnabled()) {
-            self::$injectHtml = self::renderDisabledDiscordHtml($mod);
-            if (self::$injectHtml !== '') {
+        if (count($usable) < 1) {
+            if ($discordBlocked !== '') {
+                self::$injectHtml = $discordBlocked;
                 self::registerSmartyFilter();
             }
             return $payload;
         }
         $mode = (string) $mod->GetPreference('mas_ah_admin_sso_mode', 'buttons');
         if ($mode === 'redirect' && !self::isPasswordRecoveryRequest()) {
-            $providerId = self::resolveRedirectProviderId($mod, $providers);
+            $providerId = self::resolveRedirectProviderId($mod, $usable);
             if ($providerId > 0) {
                 $result = Mas_Ah_Router::startOAuth($mod, $providerId, 'admin');
                 if (!empty($result['redirect'])) {
@@ -66,7 +71,12 @@ final class Mas_Ah_AdminLoginUi
                 }
             }
         }
-        self::$injectHtml = self::renderButtonsHtml($mod, $providers);
+        self::$injectHtml = self::renderButtonsHtml($mod, $usable);
+        if ($discordBlocked !== '' && self::$injectHtml !== '') {
+            self::$injectHtml .= $discordBlocked;
+        } elseif ($discordBlocked !== '') {
+            self::$injectHtml = $discordBlocked;
+        }
         if (self::$injectHtml !== '') {
             self::registerSmartyFilter();
         }
@@ -74,10 +84,24 @@ final class Mas_Ah_AdminLoginUi
     }
 
     /**
-     * Disabled Discord notice when global admin SSO is on but no admin opted in.
+     * Notice when Discord is admin-scoped but no admin opted in under My Account Security.
+     *
+     * @param array<int,array<string,mixed>> $adminProviders
      */
-    private static function renderDisabledDiscordHtml(CMSModule $mod)
+    private static function discordAdminBlockedNotice(CMSModule $mod, array $adminProviders)
     {
+        $hasDiscord = false;
+        foreach ($adminProviders as $row) {
+            $cfg = Mas_Ah_ProviderScope::configOf($row);
+            $brand = Mas_Ah_ProviderBrand::key((string) ($row['name'] ?? ''), (string) ($row['driver'] ?? ''), $cfg);
+            if (Mas_Ah_ProviderBrand::isDiscord($brand)) {
+                $hasDiscord = true;
+                break;
+            }
+        }
+        if (!$hasDiscord || Mas_Ah_Policy::anyAdminDiscordEnabled()) {
+            return '';
+        }
         $heading = cms_htmlentities($mod->Lang('sso_login_with'));
         $msg = cms_htmlentities($mod->Lang('admin_discord_opt_in_required'));
         return '<div class="mas-authhub-admin-sso mas-authhub-admin-sso--disabled" role="note" aria-label="'
@@ -89,15 +113,20 @@ final class Mas_Ah_AdminLoginUi
     }
 
     /**
+     * Enabled federated providers with Admin (or Both) login scope.
+     *
      * @return array<int,array<string,mixed>>
      */
-    private static function enabledFederatedProviders(CMSModule $mod)
+    private static function enabledAdminProviders(CMSModule $mod)
     {
         $out = array();
         $rows = Mas_Ah_DriverRegistry::listProviders($mod, true);
         foreach ($rows as $row) {
             $driver = strtolower((string) ($row['driver'] ?? ''));
             if ($driver === 'webauthn') {
+                continue;
+            }
+            if (!Mas_Ah_ProviderScope::allowsAdmin($row)) {
                 continue;
             }
             $out[] = $row;
@@ -144,23 +173,16 @@ final class Mas_Ah_AdminLoginUi
     }
 
     /**
-     * Brand key for SSO button styling (discord, oauth2, oidc, saml, ...).
+     * Brand key for SSO button styling.
      *
      * @param string $name
      * @param string $driver
+     * @param array<string,mixed>|null $config
      * @return string
      */
-    public static function providerBrandKey($name, $driver = '')
+    public static function providerBrandKey($name, $driver = '', $config = null)
     {
-        $slug = strtolower(preg_replace('/[^a-z0-9]+/i', '', (string) $name));
-        if ($slug !== '' && strpos($slug, 'discord') !== false) {
-            return 'discord';
-        }
-        $driver = strtolower(trim((string) $driver));
-        if ($driver === 'discord') {
-            return 'discord';
-        }
-        return $driver !== '' ? preg_replace('/[^a-z0-9_-]/i', '', $driver) : 'sso';
+        return Mas_Ah_ProviderBrand::key($name, $driver, $config);
     }
 
     /**
@@ -170,9 +192,7 @@ final class Mas_Ah_AdminLoginUi
      */
     public static function svgDiscordClyde()
     {
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 127.14 96.36" aria-hidden="true" focusable="false">'
-            . '<path d="M107.7 8.07A105.15 105.15 0 0 0 81.47 0a72.06 72.06 0 0 0-3.36 6.83 98.68 98.68 0 0 0-29.11 0A72.37 72.37 0 0 0 45.64 0 105.89 105.89 0 0 0 19.39 8.09C2.79 32.65-1.71 56.6.54 80.21a105.73 105.73 0 0 0 32.17 16.15 77.7 77.7 0 0 0 6.89-11.11 68.42 68.42 0 0 1-10.85-5.18c.91-.66 1.8-1.35 2.66-2a75.57 75.57 0 0 0 64.32 0c.87.71 1.76 1.39 2.66 2a68.68 68.68 0 0 1-10.87 5.19 77 77 0 0 0 6.89 11.1 105.25 105.25 0 0 0 32.19-16.14c2.64-27.38-4.51-51.09-18.87-72.18ZM42.45 65.69c-6.23 0-11.37-5.66-11.37-12.61s5-12.58 11.37-12.58 11.47 5.67 11.37 12.58c.01 6.95-5.04 12.61-11.37 12.61Zm42.24 0c-6.23 0-11.37-5.66-11.37-12.61s5-12.58 11.37-12.58 11.47 5.67 11.37 12.58c0 6.95-5.04 12.61-11.37 12.61Z"/>'
-            . '</svg>';
+        return Mas_Ah_ProviderBrand::svg('discord');
     }
 
     /**
@@ -185,11 +205,14 @@ final class Mas_Ah_AdminLoginUi
             $pid = (int) $row['id'];
             $name = (string) ($row['name'] ?? ('Provider ' . $pid));
             $driver = (string) ($row['driver'] ?? '');
+            $cfg = Mas_Ah_ProviderScope::configOf($row);
+            $brand = self::providerBrandKey($name, $driver, $cfg);
             $items[] = array(
                 'id' => $pid,
                 'name' => $name,
                 'driver' => $driver,
-                'brand' => self::providerBrandKey($name, $driver),
+                'brand' => $brand,
+                'icon_html' => Mas_Ah_ProviderBrand::svg($brand),
                 'url' => Mas_Ah_Config::moduleActionUrl($mod, 'oauth_start', array(
                     'provider_id' => $pid,
                     'return_type' => 'admin',
@@ -210,6 +233,7 @@ final class Mas_Ah_AdminLoginUi
             $tpl->assign('mod', $mod);
             $tpl->assign('mas_ah_providers', $items);
             $tpl->assign('mas_ah_sso_heading', $mod->Lang('sso_login_with'));
+            $tpl->assign('mas_ah_brand_css', Mas_Ah_ProviderBrand::buttonCss('.mas-authhub-admin-sso'));
             $html = (string) $tpl->fetch();
             if ($html !== '') {
                 return $html;
@@ -232,24 +256,23 @@ final class Mas_Ah_AdminLoginUi
         $heading = cms_htmlentities($mod->Lang('sso_login_with'));
         $html = '<div class="mas-authhub-admin-sso" role="navigation" aria-label="' . $heading . '"'
             . ' style="margin:1em 0;padding:1em;border:1px solid #ccc;border-radius:6px;background:rgba(0,0,0,.03);">';
+        $html .= '<style type="text/css">' . Mas_Ah_ProviderBrand::buttonCss('.mas-authhub-admin-sso') . '</style>';
         $html .= '<p class="mas-authhub-sso-heading"><strong>' . $heading . '</strong></p>';
         $html .= '<ul style="list-style:none;padding:0;margin:0;">';
         foreach ($items as $pr) {
-            $brand = isset($pr['brand']) ? (string) $pr['brand'] : self::providerBrandKey(
-                isset($pr['name']) ? $pr['name'] : '',
-                isset($pr['driver']) ? $pr['driver'] : ''
-            );
-            $isDiscord = ($brand === 'discord');
-            $class = 'mas-authhub-sso-btn' . ($isDiscord ? ' mas-authhub-sso-btn--discord' : '');
-            $style = $isDiscord
-                ? 'display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:2.5rem;padding:.45rem 1rem;border-radius:4px;border:1px solid #5865F2;background:#5865F2;color:#fff;font-weight:600;text-decoration:none;'
-                : 'display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:2.5rem;padding:.45rem 1rem;border-radius:4px;border:1px solid #838282;background:#838282;color:#fff;font-weight:600;text-decoration:none;';
+            $brand = isset($pr['brand']) ? Mas_Ah_ProviderBrand::normalize($pr['brand']) : 'sso';
+            $class = 'mas-authhub-sso-btn';
+            if ($brand !== '' && $brand !== 'sso') {
+                $class .= ' mas-authhub-sso-btn--' . preg_replace('/[^a-z0-9_-]/i', '', $brand);
+            }
+            $style = 'display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:2.5rem;padding:.45rem 1rem;border-radius:4px;border:1px solid #838282;background:#838282;color:#fff;font-weight:600;text-decoration:none;';
             $html .= '<li style="margin:0.5em 0;"><a class="' . cms_htmlentities($class) . '" href="'
                 . cms_htmlentities($pr['url']) . '" style="' . $style . '"'
-                . ($isDiscord ? ' data-provider="discord"' : '') . '>';
-            if ($isDiscord) {
+                . ' data-provider="' . cms_htmlentities($brand) . '">';
+            $svg = Mas_Ah_ProviderBrand::svg($brand);
+            if ($svg !== '') {
                 $html .= '<span class="mas-authhub-sso-btn__icon" aria-hidden="true" style="display:inline-flex;width:1.25rem;height:1.25rem;">'
-                    . str_replace('<svg ', '<svg style="display:block;width:100%;height:100%;fill:currentColor;" ', self::svgDiscordClyde())
+                    . str_replace('<svg ', '<svg style="display:block;width:100%;height:100%;" ', $svg)
                     . '</span>';
             }
             $html .= '<span class="mas-authhub-sso-btn__label">' . cms_htmlentities($pr['name']) . '</span></a></li>';

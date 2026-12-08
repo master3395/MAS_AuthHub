@@ -146,7 +146,8 @@ $this->AddEventHandler('Core', 'LoginFailed', false);
 $this->AddEventHandler('Core', 'LoginPost', false);
 $this->AddEventHandler('Core', 'LogoutPost', false);
 
-require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
+require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
+mas_require_mas_admin_ui();
 Mas_Admin_Ui::ensureIconGif($this);
 Mas_Admin_Ui::ensureBanner($this);
 

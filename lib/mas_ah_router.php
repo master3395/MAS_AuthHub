@@ -23,11 +23,25 @@ final class Mas_Ah_Router
         if ($returnType === 'admin' && !Mas_Ah_Policy::allowAdminSso($mod)) {
             return array('error' => 'admin_sso_disabled');
         }
-        if ($returnType === 'admin' && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
-            return array('error' => 'admin_discord_opt_in_required');
+        if ($returnType === 'admin' && !Mas_Ah_ProviderScope::allowsAdmin($provider)) {
+            return array('error' => 'provider_admin_disabled');
         }
         if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_Policy::allowMamsSso($mod)) {
             return array('error' => 'mams_sso_disabled');
+        }
+        if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_ProviderScope::allowsFrontend($provider)) {
+            return array('error' => 'provider_frontend_disabled');
+        }
+        // Discord admin keeps an extra per-user Security opt-in gate.
+        if ($returnType === 'admin') {
+            $brand = Mas_Ah_ProviderBrand::key(
+                (string) ($provider['name'] ?? ''),
+                (string) ($provider['driver'] ?? ''),
+                isset($provider['config']) && is_array($provider['config']) ? $provider['config'] : array()
+            );
+            if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
+                return array('error' => 'admin_discord_opt_in_required');
+            }
         }
         $_SESSION['mas_ah_return_type'] = $returnType;
         $url = $driver->getAuthorizationUrl($mod, $provider, array('return_type' => $returnType));
@@ -145,14 +159,29 @@ final class Mas_Ah_Router
         $clientSecret = (string) Mas_Ah_Config::getProviderSecret($mod, $pkey, 'client_secret');
         $verifier = isset($_SESSION['mas_ah_oauth_pkce']) ? (string) $_SESSION['mas_ah_oauth_pkce'] : '';
         $redirectUri = Mas_Ah_Config::moduleActionUrl($mod, 'oauth_callback', array('provider_id' => (int) $provider['id']));
-        $tokenBody = self::httpPostForm($tokenUrl, array(
+        $tokenAuth = strtolower(trim((string) ($cfg['token_auth'] ?? 'body')));
+        $tokenFields = array(
             'grant_type' => 'authorization_code',
             'code' => $code,
             'redirect_uri' => $redirectUri,
-            'client_id' => $clientId,
-            'client_secret' => $clientSecret,
             'code_verifier' => $verifier,
-        ));
+        );
+        $extraHeaders = array();
+        if ($tokenAuth === 'basic') {
+            // Twitter/X OAuth 2.0 confidential clients use HTTP Basic + PKCE.
+            $basic = base64_encode(rawurlencode($clientId) . ':' . rawurlencode($clientSecret));
+            $extraHeaders[] = 'Authorization: Basic ' . $basic;
+        } else {
+            $tokenFields['client_id'] = $clientId;
+            $tokenFields['client_secret'] = $clientSecret;
+        }
+        $tokenBody = self::httpPostForm($tokenUrl, $tokenFields, $extraHeaders);
+        if ((!is_array($tokenBody) || empty($tokenBody['access_token'])) && $tokenAuth === 'basic') {
+            // Some apps accept body client_id/secret with PKCE as a fallback.
+            $tokenFields['client_id'] = $clientId;
+            $tokenFields['client_secret'] = $clientSecret;
+            $tokenBody = self::httpPostForm($tokenUrl, $tokenFields, array());
+        }
         if (!is_array($tokenBody) || empty($tokenBody['access_token'])) {
             Mas_Ah_Audit::log($mod, 'oauth.token_failed', 'error', array('http' => is_array($tokenBody) ? 'empty' : 'fail'), 0, (int) $provider['id']);
             Mas_Ah_Session::clearOAuthState();
@@ -222,15 +251,25 @@ final class Mas_Ah_Router
         if (!empty($cfg['userinfo_url']) && ($sub === '' || $email === '' || $name === '' || $username === '')) {
             $info = self::httpGetJson((string) $cfg['userinfo_url'], (string) $tokenBody['access_token']);
             if (is_array($info)) {
+                // Twitter/X users/me wraps the user under data.
+                if (isset($info['data']) && is_array($info['data'])) {
+                    $info = array_merge($info, $info['data']);
+                }
                 if ($sub === '') {
                     $sub = isset($info['sub']) ? (string) $info['sub'] : (isset($info['id']) ? (string) $info['id'] : '');
                 }
                 if ($email === '' && isset($info['email'])) {
                     $email = (string) $info['email'];
                 }
-                // Discord uses username / global_name; OIDC uses name.
-                if (isset($info['username'])) {
+                // Discord/X use username; Roblox may use preferred_username / nickname; OIDC uses name.
+                if ($username === '' && isset($info['username'])) {
                     $username = (string) $info['username'];
+                }
+                if ($username === '' && isset($info['preferred_username'])) {
+                    $username = (string) $info['preferred_username'];
+                }
+                if ($username === '' && isset($info['nickname'])) {
+                    $username = (string) $info['nickname'];
                 }
                 if ($name === '' && isset($info['global_name']) && (string) $info['global_name'] !== '') {
                     $name = (string) $info['global_name'];
@@ -346,9 +385,20 @@ final class Mas_Ah_Router
         if (!$user || !Mas_Ah_Policy::cmsUserAllowed($mod, $user)) {
             return array('error' => 'access_denied');
         }
-        if (!Mas_Ah_Policy::userAdminDiscordEnabled($cmsUserId)) {
+        $brand = Mas_Ah_ProviderBrand::key(
+            (string) ($provider['name'] ?? ''),
+            (string) ($provider['driver'] ?? ''),
+            isset($provider['config']) && is_array($provider['config']) ? $provider['config'] : array()
+        );
+        // Discord: AuthHub admin scope + per-user My Account Security opt-in.
+        // Other providers: AuthHub admin scope is the enable gate.
+        if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::userAdminDiscordEnabled($cmsUserId)) {
             Mas_Ah_Audit::log($mod, 'admin.sso_discord_not_enabled', 'warning', array(), $cmsUserId, (int) $provider['id']);
             return array('error' => 'admin_discord_not_enabled');
+        }
+        if (!Mas_Ah_ProviderScope::allowsAdmin($provider)) {
+            Mas_Ah_Audit::log($mod, 'admin.sso_provider_scope_denied', 'warning', array('brand' => $brand), $cmsUserId, (int) $provider['id']);
+            return array('error' => 'provider_admin_disabled');
         }
         Mas_Ah_UserLink::upsert($mod, array(
             'provider_id' => (int) $provider['id'],
@@ -489,25 +539,41 @@ final class Mas_Ah_Router
         );
     }
 
-    private static function httpPostForm($url, array $fields)
+    /**
+     * @param string $url
+     * @param array<string,string> $fields
+     * @param string[] $extraHeaders
+     * @return array<string,mixed>|null
+     */
+    private static function httpPostForm($url, array $fields, array $extraHeaders = array())
     {
         if ($url === '') {
             return null;
         }
+        $headers = array_merge(array(
+            'Accept: application/json',
+            'Content-Type: application/x-www-form-urlencoded',
+        ), $extraHeaders);
         $ch = curl_init($url);
         curl_setopt_array($ch, array(
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => http_build_query($fields),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 30,
-            CURLOPT_HTTPHEADER => array('Accept: application/json'),
+            CURLOPT_HTTPHEADER => $headers,
         ));
         $body = curl_exec($ch);
         if ($body === false) {
             return null;
         }
         $decoded = json_decode($body, true);
-        return is_array($decoded) ? $decoded : null;
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        // Facebook token endpoint may return query-string bodies.
+        $qs = array();
+        parse_str((string) $body, $qs);
+        return is_array($qs) && !empty($qs['access_token']) ? $qs : null;
     }
 
     private static function httpGetJson($url, $accessToken)

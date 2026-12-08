@@ -62,11 +62,13 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
             if (!in_array((string) $p['driver'], array('oauth2', 'oidc', 'saml', 'webauthn'), true)) {
                 continue;
             }
+            if (!Mas_Ah_ProviderScope::allowsFrontend($p)) {
+                continue;
+            }
             $name = (string) ($p['name'] ?? '');
             $driver = (string) ($p['driver'] ?? '');
-            $brand = class_exists('Mas_Ah_AdminLoginUi', false)
-                ? Mas_Ah_AdminLoginUi::providerBrandKey($name, $driver)
-                : ((stripos($name, 'discord') !== false) ? 'discord' : $driver);
+            $cfg = Mas_Ah_ProviderScope::configOf($p);
+            $brand = Mas_Ah_ProviderBrand::key($name, $driver, $cfg);
             $links[] = array(
                 'name' => $name,
                 'url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'oauth_start', array(
@@ -75,10 +77,12 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
                 )),
                 'driver' => $driver,
                 'brand' => $brand,
+                'icon_html' => Mas_Ah_ProviderBrand::svg($brand),
             );
         }
         $smarty->assign('mod', $this->mod);
         $smarty->assign('mas_ah_providers', $links);
+        $smarty->assign('mas_ah_brand_css', Mas_Ah_ProviderBrand::buttonCss('.mas-authhub-alt-login'));
         $smarty->assign('mas_ah_webauthn_url', Mas_Ah_Config::moduleActionUrl($this->mod, 'webauthn', array(
             'mode' => 'login',
             'return_type' => 'mams',
@@ -122,9 +126,8 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
             }
             $name = (string) ($p['name'] ?? '');
             $driver = (string) ($p['driver'] ?? '');
-            $brand = class_exists('Mas_Ah_AdminLoginUi', false)
-                ? Mas_Ah_AdminLoginUi::providerBrandKey($name, $driver)
-                : ((stripos($name, 'discord') !== false) ? 'discord' : $driver);
+            $cfg = Mas_Ah_ProviderScope::configOf($p);
+            $brand = Mas_Ah_ProviderBrand::key($name, $driver, $cfg);
             $pid = (int) $p['id'];
             if (isset($linkedByProvider[$pid])) {
                 $row = $linkedByProvider[$pid];
@@ -139,21 +142,26 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
                         'returnid' => (int) $returnid,
                     )),
                 );
-            } else {
-                $connect[] = array(
-                    'name' => $name,
-                    'brand' => $brand,
-                    'provider_id' => $pid,
-                    'url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'oauth_start', array(
-                        'provider_id' => $pid,
-                        'return_type' => 'mams_link',
-                    )),
-                );
+                continue;
             }
+            if (!Mas_Ah_ProviderScope::allowsFrontend($p)) {
+                continue;
+            }
+            $connect[] = array(
+                'name' => $name,
+                'brand' => $brand,
+                'provider_id' => $pid,
+                'icon_html' => Mas_Ah_ProviderBrand::svg($brand),
+                'url' => Mas_Ah_Config::moduleActionUrl($this->mod, 'oauth_start', array(
+                    'provider_id' => $pid,
+                    'return_type' => 'mams_link',
+                )),
+            );
         }
         $smarty->assign('mod', $this->mod);
         $smarty->assign('mas_ah_connect_providers', $connect);
         $smarty->assign('mas_ah_connected_providers', $connected);
+        $smarty->assign('mas_ah_brand_css', Mas_Ah_ProviderBrand::buttonCss('.mas-authhub-connected'));
         $msg = '';
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();

@@ -2,7 +2,8 @@
 if (!function_exists('cmsms')) {
     exit;
 }
-require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
+require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
+mas_require_mas_admin_ui();
 $smarty->assign('mod', $this);
 Mas_Admin_Ui::assignBranding($this, $smarty);
 $donationsHidden = ($this->GetPreference('hidedonationstab') == $this->GetVersion());

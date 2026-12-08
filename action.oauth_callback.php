@@ -104,6 +104,10 @@ if (!empty($result['error']) && $result['error'] === 'already_linked_other') {
     $msg = $this->Lang('error_login_required_link');
 } elseif (!empty($result['error']) && ($result['error'] === 'admin_discord_not_enabled' || $result['error'] === 'admin_discord_opt_in_required')) {
     $msg = $this->Lang('error_admin_discord_not_enabled');
+} elseif (!empty($result['error']) && $result['error'] === 'provider_admin_disabled') {
+    $msg = $this->Lang('error_provider_admin_disabled');
+} elseif (!empty($result['error']) && $result['error'] === 'provider_frontend_disabled') {
+    $msg = $this->Lang('error_provider_frontend_disabled');
 } elseif (!empty($result['error']) && $result['error'] === 'no_admin_account') {
     $msg = $this->Lang('error_no_admin_account');
 } elseif (!empty($result['error']) && $result['error'] === 'access_denied') {
