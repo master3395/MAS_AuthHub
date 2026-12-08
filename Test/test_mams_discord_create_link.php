@@ -55,6 +55,8 @@ expect('confirm action exists', is_string($confirm) && strlen($confirm) > 100, t
 expect('unlink action exists', is_string($unlink) && strlen($unlink) > 100, true);
 expect('settings tpl connect discord', strpos($tplSettings, 'mams_connect_discord') !== false, true);
 expect('merge tpl consent', strpos($tplMerge, 'mams_merge_confirm') !== false, true);
+$configPhp = file_get_contents($root . '/lib/mas_ah_config.php');
+expect('moduleActionUrl decodes CreateLink entities', strpos($configPhp, 'html_entity_decode') !== false, true);
 expect('lang connect discord', strpos($lang, 'mams_connect_discord') !== false, true);
 expect('lang merge title', strpos($lang, 'mams_merge_title') !== false, true);
 expect('version 1.0.19 module', strpos($mod, "return '1.0.19'") !== false, true);

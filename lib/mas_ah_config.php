@@ -83,9 +83,13 @@ final class Mas_Ah_Config
             $returnid = (int) cmsms()->GetContentOperations()->GetDefaultContent();
         }
         $linkId = 'cntnt01';
+        // CreateLink(..., onlyhref=true) HTML-escapes (& -> &amp;). Decode so callers can
+        // use the URL in Location/redirect_uri or escape once in templates.
         if ($returnid > 0) {
-            return $mod->CreateLink($linkId, $action, $returnid, '', $extra, '', true);
+            $url = $mod->CreateLink($linkId, $action, $returnid, '', $extra, '', true);
+        } else {
+            $url = $mod->CreateLink($linkId, $action, '', '', $extra, '', true);
         }
-        return $mod->CreateLink($linkId, $action, '', '', $extra, '', true);
+        return html_entity_decode((string) $url, ENT_QUOTES, 'UTF-8');
     }
 }

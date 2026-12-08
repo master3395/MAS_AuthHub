@@ -119,7 +119,11 @@ final class Mas_Ah_MamsMerge
             'email' => $email,
             'attrs_json' => $profile,
         ));
-        Mas_Ah_MamsProvisioner::finalizeMamsLogin($mod, $mamsUid, $provider, $sub);
+        $loggedIn = Mas_Ah_MamsProvisioner::finalizeMamsLogin($mod, $mamsUid, $provider, $sub);
+        if (!$loggedIn) {
+            Mas_Ah_Audit::log($mod, 'mams.merge_session_failed', 'error', array(), $mamsUid, $providerId);
+            return array('error' => 'merge_session_failed');
+        }
         Mas_Ah_Session::startHubSession($mod, array(
             'mams_user_id' => $mamsUid,
             'provider_id' => $providerId,
