@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.19 - 08/12/2026
+
+### Added
+
+- Frontend Discord SSO can **create** a new MAMS member when the Discord identity is unknown (JIT; Discord username/display; verified unique email; `authhub_auth_mode=sso_only` with a random unusable password).
+- Logged-in email members can **Connect Discord** from MAMS Change Settings (`return_type=mams_link`).
+- When Discord returns a **verified** email that already belongs to a MAMS member, AuthHub offers an explicit merge/confirm page (no silent hijack). Decline can create a separate Discord-only account without that email.
+
+### Changed
+
+- MAMS consumer declares `CAPABILITY_CHANGESETTINGS` plus `USESTDCHANGESETTINGS` so Connect Discord appears above the normal password/settings form.
+- Admin Discord opt-in under My Account Security stays separate from frontend Connect Discord.
+
 ## 1.0.18 - 08/12/2026
 
 ### Fixed

@@ -5,6 +5,20 @@ if (!defined('CMS_VERSION')) {
 
 final class Mas_Ah_UserLink
 {
+    public static function findById(CMSModule $mod, $linkId)
+    {
+        $linkId = (int) $linkId;
+        if ($linkId < 1) {
+            return null;
+        }
+        $db = $mod->GetDb();
+        $sql = 'SELECT ul.*, p.name AS provider_name FROM ' . Mas_Ah_Tables::userLinks() . ' ul'
+            . ' LEFT JOIN ' . Mas_Ah_Tables::providers() . ' p ON p.id = ul.provider_id'
+            . ' WHERE ul.id = ? LIMIT 1';
+        $row = $db->GetRow($sql, array($linkId));
+        return is_array($row) ? $row : null;
+    }
+
     public static function findByExternal(CMSModule $mod, $providerId, $externalSub)
     {
         $db = $mod->GetDb();
@@ -86,5 +100,295 @@ final class Mas_Ah_UserLink
             . ' LEFT JOIN ' . Mas_Ah_Tables::providers() . ' p ON p.id = ul.provider_id'
             . ' ORDER BY ul.updated DESC LIMIT ' . $limit;
         return $db->GetArray($sql);
+    }
+
+    public static function listForMamsUser(CMSModule $mod, $mamsUserId)
+    {
+        $mamsUserId = (int) $mamsUserId;
+        if ($mamsUserId < 1) {
+            return array();
+        }
+        $db = $mod->GetDb();
+        $sql = 'SELECT ul.*, p.name AS provider_name FROM ' . Mas_Ah_Tables::userLinks() . ' ul'
+            . ' LEFT JOIN ' . Mas_Ah_Tables::providers() . ' p ON p.id = ul.provider_id'
+            . ' WHERE ul.mams_user_id = ? ORDER BY ul.updated DESC';
+        $rows = $db->GetArray($sql, array($mamsUserId));
+        return is_array($rows) ? $rows : array();
+    }
+
+    /**
+     * Admin search: mams user id, username fragment, external_sub, or email.
+     *
+     * @return array
+     */
+    public static function searchForAdmin(CMSModule $mod, $term, $limit = 50)
+    {
+        $term = trim((string) $term);
+        $limit = max(1, min(200, (int) $limit));
+        $db = $mod->GetDb();
+        $base = 'SELECT ul.*, p.name AS provider_name FROM ' . Mas_Ah_Tables::userLinks() . ' ul'
+            . ' LEFT JOIN ' . Mas_Ah_Tables::providers() . ' p ON p.id = ul.provider_id';
+        if ($term === '') {
+            $sql = $base . ' ORDER BY ul.updated DESC LIMIT ' . $limit;
+            $rows = $db->GetArray($sql);
+            return is_array($rows) ? $rows : array();
+        }
+        if (ctype_digit($term)) {
+            $uid = (int) $term;
+            $sql = $base . ' WHERE ul.mams_user_id = ? OR ul.id = ? OR ul.external_sub = ?'
+                . ' ORDER BY ul.updated DESC LIMIT ' . $limit;
+            $rows = $db->GetArray($sql, array($uid, $uid, $term));
+            return is_array($rows) ? $rows : array();
+        }
+        $like = '%' . str_replace(array('%', '_'), array('\\%', '\\_'), strtolower($term)) . '%';
+        $mamsIds = self::resolveMamsUserIdsByUsername($term, 25);
+        $params = array($like, $like);
+        $sql = $base . ' WHERE LOWER(ul.external_sub) LIKE ? OR LOWER(ul.email) LIKE ?';
+        if (!empty($mamsIds)) {
+            $placeholders = implode(',', array_fill(0, count($mamsIds), '?'));
+            $sql .= ' OR ul.mams_user_id IN (' . $placeholders . ')';
+            foreach ($mamsIds as $mid) {
+                $params[] = $mid;
+            }
+        }
+        $sql .= ' ORDER BY ul.updated DESC LIMIT ' . $limit;
+        $rows = $db->GetArray($sql, $params);
+        return is_array($rows) ? $rows : array();
+    }
+
+    public static function unlinkForMamsUser(CMSModule $mod, $mamsUserId, $providerId)
+    {
+        $mamsUserId = (int) $mamsUserId;
+        $providerId = (int) $providerId;
+        if ($mamsUserId < 1 || $providerId < 1) {
+            return false;
+        }
+        $db = $mod->GetDb();
+        $rows = $db->GetArray(
+            'SELECT * FROM ' . Mas_Ah_Tables::userLinks() . ' WHERE mams_user_id = ? AND provider_id = ?',
+            array($mamsUserId, $providerId)
+        );
+        $db->Execute(
+            'DELETE FROM ' . Mas_Ah_Tables::userLinks() . ' WHERE mams_user_id = ? AND provider_id = ?',
+            array($mamsUserId, $providerId)
+        );
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                self::clearConnectingPropertyIfMatch(
+                    $mod,
+                    $mamsUserId,
+                    $providerId,
+                    (string) ($row['external_sub'] ?? '')
+                );
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Move a provider link to another MAMS user. Ensures a single owner of external_sub.
+     *
+     * @return array{ok:bool,error?:string,link?:array,from_uid?:int,to_uid?:int,displaced?:array}
+     */
+    public static function reassignMamsUser(CMSModule $mod, $linkId, $toMamsUserId, $fromMamsUserId = 0)
+    {
+        $linkId = (int) $linkId;
+        $toUid = (int) $toMamsUserId;
+        $expectedFrom = (int) $fromMamsUserId;
+        if ($linkId < 1 || $toUid < 1) {
+            return array('ok' => false, 'error' => 'invalid_args');
+        }
+        $link = self::findById($mod, $linkId);
+        if (!$link) {
+            return array('ok' => false, 'error' => 'link_not_found');
+        }
+        $fromUid = (int) ($link['mams_user_id'] ?? 0);
+        if ($expectedFrom > 0 && $fromUid !== $expectedFrom) {
+            return array('ok' => false, 'error' => 'from_mismatch');
+        }
+        if ($fromUid === $toUid) {
+            return array('ok' => true, 'link' => $link, 'from_uid' => $fromUid, 'to_uid' => $toUid, 'displaced' => array());
+        }
+        if (!self::mamsUserExists($toUid)) {
+            return array('ok' => false, 'error' => 'target_not_found');
+        }
+
+        $providerId = (int) $link['provider_id'];
+        $externalSub = (string) $link['external_sub'];
+        $db = $mod->GetDb();
+        $displaced = array();
+
+        // Target may already have a different external account for this provider: remove it.
+        $existingOnTarget = $db->GetArray(
+            'SELECT * FROM ' . Mas_Ah_Tables::userLinks()
+            . ' WHERE mams_user_id = ? AND provider_id = ? AND id <> ?',
+            array($toUid, $providerId, $linkId)
+        );
+        if (is_array($existingOnTarget) && count($existingOnTarget) > 0) {
+            foreach ($existingOnTarget as $row) {
+                $displaced[] = array(
+                    'id' => (int) $row['id'],
+                    'external_sub' => (string) $row['external_sub'],
+                    'email' => (string) ($row['email'] ?? ''),
+                );
+                self::clearConnectingPropertyIfMatch(
+                    $mod,
+                    $toUid,
+                    $providerId,
+                    (string) $row['external_sub']
+                );
+            }
+            $db->Execute(
+                'DELETE FROM ' . Mas_Ah_Tables::userLinks()
+                . ' WHERE mams_user_id = ? AND provider_id = ? AND id <> ?',
+                array($toUid, $providerId, $linkId)
+            );
+        }
+
+        $now = time();
+        $ok = $db->Execute(
+            'UPDATE ' . Mas_Ah_Tables::userLinks()
+            . ' SET mams_user_id = ?, updated = ? WHERE id = ? AND external_sub = ? AND provider_id = ?',
+            array($toUid, $now, $linkId, $externalSub, $providerId)
+        );
+        if ($ok === false) {
+            return array('ok' => false, 'error' => 'db_update_failed');
+        }
+
+        if ($fromUid > 0) {
+            self::clearConnectingPropertyIfMatch($mod, $fromUid, $providerId, $externalSub);
+        }
+        self::setConnectingProperty($mod, $toUid, $providerId, $externalSub);
+
+        $fresh = self::findById($mod, $linkId);
+        return array(
+            'ok' => true,
+            'link' => $fresh ? $fresh : $link,
+            'from_uid' => $fromUid,
+            'to_uid' => $toUid,
+            'displaced' => $displaced,
+        );
+    }
+
+    /**
+     * Resolve MAMS user id from numeric id or exact/partial username.
+     *
+     * @return int
+     */
+    public static function resolveMamsUserId($raw)
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return 0;
+        }
+        if (ctype_digit($raw)) {
+            $uid = (int) $raw;
+            return self::mamsUserExists($uid) ? $uid : 0;
+        }
+        $mams = cms_utils::get_module('MAMS');
+        if (is_object($mams) && is_callable(array($mams, 'GetUserID'))) {
+            $uid = (int) $mams->GetUserID($raw);
+            if ($uid > 0) {
+                return $uid;
+            }
+        }
+        $ids = self::resolveMamsUserIdsByUsername($raw, 2);
+        if (count($ids) === 1) {
+            return (int) $ids[0];
+        }
+        return 0;
+    }
+
+    private static function resolveMamsUserIdsByUsername($term, $limit = 10)
+    {
+        $term = trim((string) $term);
+        if ($term === '' || !cms_utils::module_available('MAMS')) {
+            return array();
+        }
+        $db = cmsms()->GetDb();
+        $like = '%' . str_replace(array('%', '_'), array('\\%', '\\_'), $term) . '%';
+        $rows = $db->GetCol(
+            'SELECT id FROM ' . CMS_DB_PREFIX . 'module_mams_users WHERE username LIKE ? ORDER BY username ASC LIMIT '
+            . max(1, min(50, (int) $limit)),
+            array($like)
+        );
+        if (!is_array($rows)) {
+            return array();
+        }
+        return array_map('intval', $rows);
+    }
+
+    private static function mamsUserExists($uid)
+    {
+        $uid = (int) $uid;
+        if ($uid < 1) {
+            return false;
+        }
+        $mams = cms_utils::get_module('MAMS');
+        if (is_object($mams) && is_callable(array($mams, 'GetUserInfo'))) {
+            $info = $mams->GetUserInfo($uid);
+            if (is_array($info) && !empty($info[0])) {
+                return true;
+            }
+            // Some builds return the row directly.
+            if (is_array($info) && isset($info['id']) && (int) $info['id'] === $uid) {
+                return true;
+            }
+        }
+        $db = cmsms()->GetDb();
+        $found = (int) $db->GetOne(
+            'SELECT id FROM ' . CMS_DB_PREFIX . 'module_mams_users WHERE id = ? LIMIT 1',
+            array($uid)
+        );
+        return $found > 0;
+    }
+
+    private static function connectingPropertyName(CMSModule $mod, $providerId)
+    {
+        $providerId = (int) $providerId;
+        if ($providerId > 0) {
+            $provider = Mas_Ah_DriverRegistry::getProvider($mod, $providerId);
+            if (is_array($provider)) {
+                $cfg = isset($provider['config']) && is_array($provider['config']) ? $provider['config'] : array();
+                if (!empty($cfg['mams_connecting_property'])) {
+                    return (string) $cfg['mams_connecting_property'];
+                }
+            }
+        }
+        $pref = trim((string) $mod->GetPreference('mas_ah_default_connecting_property', 'authhub_sub'));
+        return $pref !== '' ? $pref : 'authhub_sub';
+    }
+
+    private static function setConnectingProperty(CMSModule $mod, $mamsUid, $providerId, $sub)
+    {
+        $mams = cms_utils::get_module('MAMS');
+        if (!is_object($mams) || !is_callable(array($mams, 'SetUserPropertyFull'))) {
+            return;
+        }
+        $prop = self::connectingPropertyName($mod, $providerId);
+        $mams->SetUserPropertyFull($prop, (string) $sub, (int) $mamsUid);
+    }
+
+    private static function clearConnectingPropertyIfMatch(CMSModule $mod, $mamsUid, $providerId, $sub)
+    {
+        $mams = cms_utils::get_module('MAMS');
+        if (!is_object($mams)) {
+            return;
+        }
+        $prop = self::connectingPropertyName($mod, $providerId);
+        $mamsUid = (int) $mamsUid;
+        $sub = (string) $sub;
+        $current = '';
+        if (is_callable(array($mams, 'GetUserPropertyFull'))) {
+            $current = (string) $mams->GetUserPropertyFull($prop, $mamsUid, '');
+        }
+        if ($current !== '' && $sub !== '' && $current !== $sub) {
+            return;
+        }
+        if (is_callable(array($mams, 'DeleteUserPropertyFull'))) {
+            $mams->DeleteUserPropertyFull($prop, $mamsUid, false);
+        } elseif (is_callable(array($mams, 'SetUserPropertyFull'))) {
+            $mams->SetUserPropertyFull($prop, '', $mamsUid);
+        }
     }
 }

@@ -45,18 +45,43 @@ if (!empty($result['redirect_admin'])) {
     Mas_Ah_CmsLoginBridge::redirectAfterLogin();
     return;
 }
+if (!empty($result['pending_merge']) && !empty($result['confirm_url'])) {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        @session_start();
+    }
+    unset($_SESSION['mas_ah_oauth_prompt_retried'], $_SESSION['mas_ah_oauth_prompt']);
+    redirect((string) $result['confirm_url'], true);
+    return;
+}
 if (!empty($result['success']) && in_array(($result['type'] ?? ''), array('mams', 'mams_link'), true)) {
     if (session_status() !== PHP_SESSION_ACTIVE) {
         @session_start();
     }
     unset($_SESSION['mas_ah_oauth_prompt_retried'], $_SESSION['mas_ah_oauth_prompt']);
+    if (($result['type'] ?? '') === 'mams_link') {
+        if (empty($_SESSION['mas_ah_mams_settings_msg'])) {
+            $_SESSION['mas_ah_mams_settings_msg'] = $this->Lang('mams_link_success');
+        }
+    }
     $config = cms_utils::get_config();
     $mams = cms_utils::get_module('MAMS');
     $dest = 'profile';
     if ($mams) {
-        $pref = trim((string) $mams->GetPreference('pageid_login', 'profile'));
-        if ($pref !== '') {
-            $dest = $pref;
+        if (($result['type'] ?? '') === 'mams_link') {
+            $cs = trim((string) $mams->GetPreference('pageid_changesettings', ''));
+            if ($cs !== '') {
+                $dest = $cs;
+            } else {
+                $pref = trim((string) $mams->GetPreference('pageid_login', 'profile'));
+                if ($pref !== '') {
+                    $dest = $pref;
+                }
+            }
+        } else {
+            $pref = trim((string) $mams->GetPreference('pageid_login', 'profile'));
+            if ($pref !== '') {
+                $dest = $pref;
+            }
         }
     }
     if (!empty($params['redirect'])) {
@@ -74,17 +99,19 @@ if (!empty($result['success']) && in_array(($result['type'] ?? ''), array('mams'
 }
 $msg = $this->Lang('error_generic');
 if (!empty($result['error']) && $result['error'] === 'already_linked_other') {
-    $msg = 'That Discord account is already linked to a different member. Unlink it there first, or sign in with Discord.';
+    $msg = $this->Lang('error_already_linked_other');
 } elseif (!empty($result['error']) && $result['error'] === 'login_required') {
-    $msg = 'Please sign in with your password first, then link Discord from Account settings.';
+    $msg = $this->Lang('error_login_required_link');
 } elseif (!empty($result['error']) && ($result['error'] === 'admin_discord_not_enabled' || $result['error'] === 'admin_discord_opt_in_required')) {
     $msg = $this->Lang('error_admin_discord_not_enabled');
 } elseif (!empty($result['error']) && $result['error'] === 'no_admin_account') {
-    $msg = 'No CMS admin account is linked to this Discord login. Sign in with your admin password, or link Discord to your admin user in AuthHub.';
+    $msg = $this->Lang('error_no_admin_account');
 } elseif (!empty($result['error']) && $result['error'] === 'access_denied') {
-    $msg = 'This Discord login is not allowed for CMS admin access.';
+    $msg = $this->Lang('error_admin_access_denied');
 } elseif (!empty($result['error']) && $result['error'] === 'admin_login_failed') {
-    $msg = 'Discord verified your identity, but CMS admin session could not be created. Try password login, or retry Discord SSO.';
+    $msg = $this->Lang('error_admin_login_failed');
+} elseif (!empty($result['error']) && $result['error'] === 'no_mams_account') {
+    $msg = $this->Lang('error_no_mams_account');
 }
 $__mc_out = '<p>' . cms_htmlentities($msg) . '</p>';
 echo $__mc_out;

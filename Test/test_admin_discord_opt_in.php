@@ -36,8 +36,8 @@ expect('router finalize checks user', strpos($router, 'admin_discord_not_enabled
 expect('cms login sets Discord primary', strpos($cmsLogin, "set_login_primary('Discord')") !== false
     || strpos($cmsLogin, "cms_login_primary'] = 'Discord'") !== false, true);
 expect('lang opt-in required', strpos($lang, 'admin_discord_opt_in_required') !== false, true);
-expect('version 1.0.18 module', strpos($mod, "return '1.0.18'") !== false, true);
-expect('version 1.0.18 ini', strpos($ini, '1.0.18') !== false, true);
+expect('version 1.0.19 module', strpos($mod, "return '1.0.19'") !== false, true);
+expect('version 1.0.19 ini', strpos($ini, '1.0.19') !== false, true);
 expect('cms login MFA pre-detect', strpos($cmsLogin, 'user_has_enabled_factor') !== false, true);
 
 if ($fail > 0) {
