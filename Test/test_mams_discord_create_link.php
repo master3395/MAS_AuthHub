@@ -39,6 +39,9 @@ expect('provisioner random password', strpos($prov, 'random_bytes(32)') !== fals
 expect('provisioner establishMamsSession', strpos($prov, 'function establishMamsSession') !== false, true);
 expect('provisioner uses GetManipulator session', strpos($prov, 'GetManipulator') !== false, true);
 expect('provisioner writes _set_saved_logindetails', strpos($prov, '_set_saved_logindetails') !== false, true);
+expect('provisioner AddUser expires', strpos($prov, "AddUser(\$username, \$password, \$expires)") !== false, true);
+expect('provisioner SetUserPropertyFull title-first', strpos($prov, "SetUserPropertyFull(\$propName, \$sub, (int) \$uid)") !== false, true);
+expect('provisioner email username fallback', strpos($prov, 'GetUserID($email)') !== false || strpos($prov, 'GetUserID(\$email)') !== false, true);
 expect('merge storePending', strpos($merge, 'function storePending') !== false, true);
 expect('merge confirmPending', strpos($merge, 'function confirmPending') !== false, true);
 expect('router pending_merge return', strpos($router, "'pending_merge' => true") !== false, true);

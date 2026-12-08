@@ -263,23 +263,31 @@ final class Mas_Ah_MamsProvisioner
 
     private static function findMamsUserByEmail($mams, $email)
     {
-        if (!method_exists($mams, 'GetUserIDFromProperty')) {
+        $email = strtolower(trim((string) $email));
+        if ($email === '') {
             return 0;
         }
-        $uid = $mams->GetUserIDFromProperty('email', $email);
-        if ($uid) {
-            return (int) $uid;
+        if (is_callable(array($mams, 'GetUserIDFromProperty'))) {
+            $uid = $mams->GetUserIDFromProperty('email', $email);
+            if ($uid) {
+                return (int) $uid;
+            }
+        }
+        // Many NT members use email as username with no separate email property.
+        if (is_callable(array($mams, 'GetUserID'))) {
+            $uid = (int) $mams->GetUserID($email);
+            if ($uid > 0) {
+                return $uid;
+            }
         }
         return 0;
     }
 
     private static function setConnectingProperty($mams, $uid, $propName, $sub)
     {
-        if (method_exists($mams, 'SetUserPropertyFull')) {
-            $mams->SetUserPropertyFull($uid, $propName, $sub);
-        }
-        if (method_exists($mams, 'SetUserProperty')) {
-            $mams->SetUserProperty($uid, $propName, $sub);
+        // Magal MAMS: SetUserPropertyFull($title, $data, $userid)
+        if (is_callable(array($mams, 'SetUserPropertyFull'))) {
+            $mams->SetUserPropertyFull($propName, $sub, (int) $uid);
         }
     }
 
@@ -333,13 +341,18 @@ final class Mas_Ah_MamsProvisioner
         } else {
             $name = $username;
         }
-        if (method_exists($mams, 'SetUserPropertyFull')) {
-            $mams->SetUserPropertyFull($uid, 'display_name', $name);
-            if ($email !== '') {
-                $mams->SetUserPropertyFull($uid, 'email', $email);
+        // Magal MAMS: SetUserPropertyFull($title, $data, $userid)
+        if (is_callable(array($mams, 'SetUserPropertyFull'))) {
+            if ($name !== '') {
+                // Prefer existing "name" property when present; ignore failures for unknown defs.
+                @$mams->SetUserPropertyFull('name', $name, $uid);
+                @$mams->SetUserPropertyFull('display_name', $name, $uid);
             }
-            $mams->SetUserPropertyFull($uid, 'authhub_provider', (string) ($provider['name'] ?? ''));
-            $mams->SetUserPropertyFull($uid, 'authhub_auth_mode', 'sso_only');
+            if ($email !== '') {
+                @$mams->SetUserPropertyFull('email', $email, $uid);
+            }
+            @$mams->SetUserPropertyFull('authhub_provider', (string) ($provider['name'] ?? ''), $uid);
+            @$mams->SetUserPropertyFull('authhub_auth_mode', 'sso_only', $uid);
         }
         \CMSMS\HookManager::do_hook('MAS_AuthHub::OnMamsUserProvisioned', array(
             'mams_uid' => $uid,
