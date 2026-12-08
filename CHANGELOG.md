@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.20 - 08/12/2026
+
+### Fixed
+
+- Admin module UI no longer fatals to a blank/white page: `defaultadmin` and related admin includes load bundled `lib/mas_common` via `mas_require_mas_admin_ui()` instead of a missing top-level `/modules/MAS_Common` path.
+
+### Added
+
+- Per-provider **login scope**: Off / Admin only / Frontend only / Both (AuthHub is source of truth for admin vs member enablement).
+- Built-in presets and branded buttons for **Facebook**, **Google**, **Roblox**, and **Twitter/X** (alongside Discord).
+- Twitter/X OAuth 2.0 PKCE token exchange supports HTTP Basic client auth.
+- Provider edit UI with scope, preset, and endpoint fields.
+
+### Changed
+
+- Discord admin still requires My Account → Security opt-in as an extra gate; other providers use AuthHub Admin scope only.
+- `prompt=none` is Discord-oriented; other providers omit it unless configured.
+
 ## 1.0.19 - 08/12/2026
 
 ### Added

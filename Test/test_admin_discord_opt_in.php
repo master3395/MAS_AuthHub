@@ -30,14 +30,15 @@ expect('policy pref constant', strpos($policy, "PREF_ADMIN_DISCORD = 'admin_disc
 expect('policy anyAdminDiscordEnabled', strpos($policy, 'function anyAdminDiscordEnabled') !== false, true);
 expect('policy userAdminDiscordEnabled', strpos($policy, 'function userAdminDiscordEnabled') !== false, true);
 expect('ui gates on anyAdminDiscordEnabled', strpos($ui, 'anyAdminDiscordEnabled()') !== false, true);
-expect('ui disabled notice helper', strpos($ui, 'renderDisabledDiscordHtml') !== false, true);
+expect('ui discord-only opt-in notice', strpos($ui, 'discordAdminBlockedNotice') !== false, true);
+expect('ui uses brand isDiscord', strpos($ui, 'isDiscord') !== false, true);
 expect('router start gates opt-in', strpos($router, 'admin_discord_opt_in_required') !== false, true);
 expect('router finalize checks user', strpos($router, 'admin_discord_not_enabled') !== false, true);
 expect('cms login sets Discord primary', strpos($cmsLogin, "set_login_primary('Discord')") !== false
     || strpos($cmsLogin, "cms_login_primary'] = 'Discord'") !== false, true);
 expect('lang opt-in required', strpos($lang, 'admin_discord_opt_in_required') !== false, true);
-expect('version 1.0.19 module', strpos($mod, "return '1.0.19'") !== false, true);
-expect('version 1.0.19 ini', strpos($ini, '1.0.19') !== false, true);
+expect('version 1.0.20 module', strpos($mod, "return '1.0.20'") !== false, true);
+expect('version 1.0.20 ini', strpos($ini, '1.0.20') !== false, true);
 expect('cms login MFA pre-detect', strpos($cmsLogin, 'user_has_enabled_factor') !== false, true);
 
 if ($fail > 0) {

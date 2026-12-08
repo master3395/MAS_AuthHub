@@ -29,6 +29,8 @@ final class Mas_Ah_OAuthAuthorize
         $_SESSION['mas_ah_oauth_pkce'] = $verifier;
         $_SESSION['mas_ah_oauth_provider'] = (int) $provider['id'];
         $_SESSION['mas_ah_return_type'] = $returnType;
+        $context['provider_name'] = (string) ($provider['name'] ?? '');
+        $context['provider_driver'] = (string) ($provider['driver'] ?? '');
         $promptValue = self::resolvePrompt($cfg, $context);
         $_SESSION['mas_ah_oauth_prompt'] = $promptValue;
         self::persistPending($mod, $provider, $state, $verifier, $promptValue);
@@ -134,13 +136,16 @@ final class Mas_Ah_OAuthAuthorize
         if (!empty($context['skip_prompt_none'])) {
             return '';
         }
-        // Prefer prompt=none for seamless SSO when Discord already authorized the app.
-        // Admin + member both use it; interactive fallback preserves signed return_type
-        // (admin vs mams) and recovers PKCE from sso_pending (see 1.0.15+).
-        // Discord may still show its own Authorize UI on first link, scope change,
-        // or when the Discord session itself requires login. That UI cannot be skipped
-        // from AuthHub without prompt=none succeeding.
-        return 'none';
+        // prompt=none is Discord-friendly; Google/Facebook/Roblox/X often reject or ignore it.
+        $brand = Mas_Ah_ProviderBrand::key(
+            (string) ($context['provider_name'] ?? ''),
+            (string) ($context['provider_driver'] ?? ''),
+            $cfg
+        );
+        if (Mas_Ah_ProviderBrand::isDiscord($brand) || !empty($cfg['prompt_none'])) {
+            return 'none';
+        }
+        return '';
     }
 
     private static function persistPending(CMSModule $mod, array $provider, $state, $verifier, $promptValue)

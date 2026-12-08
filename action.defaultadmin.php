@@ -5,7 +5,8 @@ if (!function_exists('cmsms')) {
 if (!$this->CheckPermission(MAS_AuthHub::PERM_MANAGE)) {
     return $this->DisplayErrorPage($id, $params, $returnid, $this->Lang('accessdenied'));
 }
-require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
+require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
+mas_require_mas_admin_ui();
 Mas_Admin_Ui::ensureIconGif($this);
 Mas_Admin_Ui::ensureBanner($this);
 Mas_Admin_Ui::assignBranding($this, cmsms()->GetSmarty());

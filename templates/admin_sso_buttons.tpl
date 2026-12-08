@@ -67,22 +67,14 @@
 .mas-authhub-sso-btn__label {
 	flex: 0 1 auto;
 }
-.mas-authhub-sso-btn--discord {
-	border-color: #5865F2;
-	background: #5865F2;
-}
-.mas-authhub-sso-btn--discord:hover,
-.mas-authhub-sso-btn--discord:focus {
-	border-color: #4752C4;
-	background: #4752C4;
-}
+{$mas_ah_brand_css|default:'' nofilter}
 html.nt-theme-dark .mas-authhub-admin-sso,
 body.nt-theme-dark .mas-authhub-admin-sso {
 	border-color: #4a4a55;
 	background: rgba(255, 255, 255, 0.04);
 }
-html.nt-theme-dark .mas-authhub-sso-btn:not(.mas-authhub-sso-btn--discord),
-body.nt-theme-dark .mas-authhub-sso-btn:not(.mas-authhub-sso-btn--discord) {
+html.nt-theme-dark .mas-authhub-sso-btn:not([class*='mas-authhub-sso-btn--']),
+body.nt-theme-dark .mas-authhub-sso-btn:not([class*='mas-authhub-sso-btn--']) {
 	border-color: #5c5c68;
 	background: #5c5c68;
 }
@@ -99,13 +91,9 @@ body.nt-theme-dark .mas-authhub-sso-btn:not(.mas-authhub-sso-btn--discord) {
 	{foreach from=$mas_ah_providers item=pr}
 		{assign var=brand value=$pr.brand|default:''}
 		<li>
-			<a class="mas-authhub-sso-btn{if $brand == 'discord'} mas-authhub-sso-btn--discord{/if}" href="{$pr.url|escape:'html'}"{if $brand == 'discord'} data-provider="discord"{/if}>
-				{if $brand == 'discord'}
-				<span class="mas-authhub-sso-btn__icon" aria-hidden="true">
-					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 127.14 96.36" focusable="false">
-						<path d="M107.7 8.07A105.15 105.15 0 0 0 81.47 0a72.06 72.06 0 0 0-3.36 6.83 98.68 98.68 0 0 0-29.11 0A72.37 72.37 0 0 0 45.64 0 105.89 105.89 0 0 0 19.39 8.09C2.79 32.65-1.71 56.6.54 80.21a105.73 105.73 0 0 0 32.17 16.15 77.7 77.7 0 0 0 6.89-11.11 68.42 68.42 0 0 1-10.85-5.18c.91-.66 1.8-1.35 2.66-2a75.57 75.57 0 0 0 64.32 0c.87.71 1.76 1.39 2.66 2a68.68 68.68 0 0 1-10.87 5.19 77 77 0 0 0 6.89 11.1 105.25 105.25 0 0 0 32.19-16.14c2.64-27.38-4.51-51.09-18.87-72.18ZM42.45 65.69c-6.23 0-11.37-5.66-11.37-12.61s5-12.58 11.37-12.58 11.47 5.67 11.37 12.58c.01 6.95-5.04 12.61-11.37 12.61Zm42.24 0c-6.23 0-11.37-5.66-11.37-12.61s5-12.58 11.37-12.58 11.47 5.67 11.37 12.58c0 6.95-5.04 12.61-11.37 12.61Z"/>
-					</svg>
-				</span>
+			<a class="mas-authhub-sso-btn{if $brand ne ''} mas-authhub-sso-btn--{$brand|escape:'html'}{/if}" href="{$pr.url|escape:'html'}"{if $brand ne ''} data-provider="{$brand|escape:'html'}"{/if}>
+				{if isset($pr.icon_html) && $pr.icon_html ne ''}
+				<span class="mas-authhub-sso-btn__icon" aria-hidden="true">{$pr.icon_html nofilter}</span>
 				{/if}
 				<span class="mas-authhub-sso-btn__label">{$pr.name|escape:'html'}</span>
 			</a>
