@@ -5,10 +5,70 @@ if (!defined('CMS_VERSION')) {
 
 $old = isset($oldversion) ? $oldversion : '0';
 if (version_compare($old, '1.0.0', '<')) {
-    Mas_Ah_MamsEvents::register($this);
-    Mas_Ah_MamsRegistration::register($this);
+    if (cms_utils::module_available('MAMS')) {
+        Mas_Ah_MamsEvents::register($this);
+    }
+    if (cms_utils::module_available('MAMSRegistration')) {
+        Mas_Ah_MamsRegistration::register($this);
+    }
 }
-require_once dirname(__DIR__) . '/MAS_Common/lib/mas_admin_ui.php';
+
+if (version_compare($old, '1.0.9', '<')) {
+    require_once dirname(__FILE__) . '/lib/mas_ah_tables.php';
+    $db = $this->GetDb();
+    $tables = array(
+        Mas_Ah_Tables::providers(),
+        Mas_Ah_Tables::userLinks(),
+        Mas_Ah_Tables::sessions(),
+        Mas_Ah_Tables::tokens(),
+        Mas_Ah_Tables::oauthClients(),
+        Mas_Ah_Tables::oauthAuthCodes(),
+        Mas_Ah_Tables::webauthnCredentials(),
+        Mas_Ah_Tables::auditLog(),
+    );
+    foreach ($tables as $table) {
+        $sql = 'ALTER TABLE ' . $table . ' MODIFY id INT NOT NULL AUTO_INCREMENT';
+        $ok = $db->Execute($sql);
+        if ($ok === false) {
+            audit(
+                0,
+                $this->GetName(),
+                'Upgrade 1.0.9 AUTO_INCREMENT failed for ' . $table . ': ' . (string) $db->ErrorMsg()
+            );
+        }
+    }
+    if ($this->GetPreference('mas_ah_admin_sso_mode', '') === '') {
+        $this->SetPreference('mas_ah_admin_sso_mode', 'buttons');
+    }
+    if ($this->GetPreference('mas_ah_admin_sso_default_provider', '') === '') {
+        $this->SetPreference('mas_ah_admin_sso_default_provider', '0');
+    }
+}
+
+if (version_compare($old, '1.0.10', '<')) {
+    if ($this->GetPreference('mas_ah_mams_jit_create', '') === '') {
+        $this->SetPreference('mas_ah_mams_jit_create', '1');
+    }
+    if (trim((string) $this->GetPreference('mas_ah_mams_default_groups', '')) === '') {
+        $this->SetPreference('mas_ah_mams_default_groups', '1');
+    }
+    if (trim((string) $this->GetPreference('mas_ah_default_connecting_property', '')) === '') {
+        $this->SetPreference('mas_ah_default_connecting_property', 'authhub_sub');
+    }
+}
+
+// 1.0.11: admin reassign UI / API only (no schema change).
+// 1.0.12: MAMS Users list login-method icons API (no schema change).
+// 1.0.13: email/password badge uses envelope SVG instead of padlock (no schema change).
+// 1.0.14: admin Discord SSO branding / blurple button inject (no schema change).
+// 1.0.15: admin Discord SSO redirect stays under /admin/ (signed OAuth state; no schema change).
+// Important: after copying newer module files, run ModuleOperations::UpgradeModule('MAS_AuthHub')
+// (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
+// so Core::LoginAttempted hooks never register and the admin Discord button disappears.
+
+require_once dirname(__FILE__) . '/lib/mas_common_loader.php';
+mas_require_mas_admin_ui();
 Mas_Admin_Ui::ensureIconGif($this);
 Mas_Admin_Ui::ensureBanner($this);
+Mas_Admin_Ui::ensureForgeAssets($this);
 $this->Audit(0, $this->Lang('friendlyname'), $this->Lang('upgraded', $this->GetVersion()));

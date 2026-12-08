@@ -9,6 +9,7 @@
 - Skip `prompt=none` for admin SSO (avoids interactive-retry races that burned `sso_pending` and caused `oauth.state_mismatch` on the home page).
 - Defer marking `sso_pending` used until after a successful token exchange; allow recovering PKCE from a just-used pending row.
 - Force post-login redirect under `admin_url` (core `safe_post_login_url` when present), independent of frontend `cntnt01returnid`.
+- After tip-copying 1.0.15 files, run CMSMS module upgrade so `cms_modules.version` matches on-disk `GetVersion()`. While DB lagged at 1.0.14, CMSMS refused to load AuthHub on `/admin/login.php`, so `Core::LoginAttempted` hooks never registered and the Discord blurple button disappeared (SSO prefs and Discord provider were still fine). See `to-do/ADMIN-SSO-BUTTON-MISSING-VERSION-SKEW.md` and `Test/upgrade_module_cli.php`.
 
 ## 1.0.6 - 07/08/2026
 
