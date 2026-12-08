@@ -44,26 +44,16 @@ final class Mas_Ah_AdminLoginUi
             return $payload;
         }
         $providers = self::enabledAdminProviders($mod);
-        $discordBlocked = self::discordAdminBlockedNotice($mod, $providers);
-        $usable = array();
-        foreach ($providers as $row) {
-            $cfg = Mas_Ah_ProviderScope::configOf($row);
-            $brand = Mas_Ah_ProviderBrand::key((string) ($row['name'] ?? ''), (string) ($row['driver'] ?? ''), $cfg);
-            if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
-                continue;
-            }
-            $usable[] = $row;
-        }
-        if (count($usable) < 1) {
-            if ($discordBlocked !== '') {
-                self::$injectHtml = $discordBlocked;
+        if (!Mas_Ah_Policy::anyAdminSsoEnabled()) {
+            if (count($providers) > 0) {
+                self::$injectHtml = self::adminSsoBlockedNotice($mod);
                 self::registerSmartyFilter();
             }
             return $payload;
         }
         $mode = (string) $mod->GetPreference('mas_ah_admin_sso_mode', 'buttons');
         if ($mode === 'redirect' && !self::isPasswordRecoveryRequest()) {
-            $providerId = self::resolveRedirectProviderId($mod, $usable);
+            $providerId = self::resolveRedirectProviderId($mod, $providers);
             if ($providerId > 0) {
                 $result = Mas_Ah_Router::startOAuth($mod, $providerId, 'admin');
                 if (!empty($result['redirect'])) {
@@ -71,12 +61,7 @@ final class Mas_Ah_AdminLoginUi
                 }
             }
         }
-        self::$injectHtml = self::renderButtonsHtml($mod, $usable);
-        if ($discordBlocked !== '' && self::$injectHtml !== '') {
-            self::$injectHtml .= $discordBlocked;
-        } elseif ($discordBlocked !== '') {
-            self::$injectHtml = $discordBlocked;
-        }
+        self::$injectHtml = self::renderButtonsHtml($mod, $providers);
         if (self::$injectHtml !== '') {
             self::registerSmartyFilter();
         }
@@ -84,26 +69,12 @@ final class Mas_Ah_AdminLoginUi
     }
 
     /**
-     * Notice when Discord is admin-scoped but no admin opted in under My Account Security.
-     *
-     * @param array<int,array<string,mixed>> $adminProviders
+     * Notice when providers are configured but no admin has enabled SSO.
      */
-    private static function discordAdminBlockedNotice(CMSModule $mod, array $adminProviders)
+    private static function adminSsoBlockedNotice(CMSModule $mod)
     {
-        $hasDiscord = false;
-        foreach ($adminProviders as $row) {
-            $cfg = Mas_Ah_ProviderScope::configOf($row);
-            $brand = Mas_Ah_ProviderBrand::key((string) ($row['name'] ?? ''), (string) ($row['driver'] ?? ''), $cfg);
-            if (Mas_Ah_ProviderBrand::isDiscord($brand)) {
-                $hasDiscord = true;
-                break;
-            }
-        }
-        if (!$hasDiscord || Mas_Ah_Policy::anyAdminDiscordEnabled()) {
-            return '';
-        }
         $heading = cms_htmlentities($mod->Lang('sso_login_with'));
-        $msg = cms_htmlentities($mod->Lang('admin_discord_opt_in_required'));
+        $msg = cms_htmlentities($mod->Lang('admin_sso_opt_in_required'));
         return '<div class="mas-authhub-admin-sso mas-authhub-admin-sso--disabled" role="note" aria-label="'
             . $heading . '"'
             . ' style="margin:1em 0;padding:1em;border:1px solid #ccc;border-radius:6px;background:rgba(0,0,0,.03);opacity:.9;">'

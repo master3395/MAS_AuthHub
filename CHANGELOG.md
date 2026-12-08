@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.22 - 09/12/2026
+
+### Security
+
+- Every admin SSO provider now requires an explicit per-account opt-in under My Account → SSO login. The preference defaults off.
+- OAuth callback processing checks the resolved CMSMS admin account before creating a session and returns a safe refusal when SSO is disabled.
+- Password-based admin login remains available and the SSO preference can only be changed by the signed-in account through the CSRF-protected My Account form.
+
 ## 1.0.21 - 08/12/2026
 
 ### Fixed
