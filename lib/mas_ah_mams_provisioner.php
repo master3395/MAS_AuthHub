@@ -147,24 +147,53 @@ final class Mas_Ah_MamsProvisioner
             $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
         }
 
+        // If another MAMS user already owns this PHP session, clear them first.
+        // Magal LoggedInId() can keep returning the old uid from session even after DB deletes.
+        $previousUid = 0;
+        if (is_callable(array($mams, 'LoggedInId'))) {
+            try {
+                $previousUid = (int) $mams->LoggedInId();
+            } catch (Throwable $e) {
+                $previousUid = 0;
+            }
+        }
+        // Magal LogoutUser($uid) requires the uid. Note: _set_saved_logindetails uses a
+        // per-request static $_done, so a second finalize in the same PHP request cannot
+        // rewrite session (normal HTTP OAuth/merge is one finalize per request).
+        if ($previousUid > 0 && $previousUid !== $mamsUid && is_callable(array($mams, 'LogoutUser'))) {
+            try {
+                $mams->LogoutUser($previousUid);
+            } catch (Throwable $e) {
+                // Fall through; DB/session cleanup below still helps.
+            }
+        }
+
         // When repeated logins are disabled, free the loggedin row without LogoutUser().
         // LogoutUser() sets cms_cache mams_logout_{uid}, and the next LoggedInId() would
         // immediately clear the SSO session we are about to create.
-        if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0) {
-            try {
-                $db = $mod->GetDb();
-                $db->Execute(
-                    'DELETE FROM ' . cms_db_prefix() . 'module_mams_loggedin WHERE userid = ?',
-                    array($mamsUid)
-                );
-            } catch (Throwable $e) {
-                // Continue; session write may still succeed.
+        // Also clear this PHP session's prior MAMS row (and empty-sessionid leftovers from CLI).
+        try {
+            $db = $mod->GetDb();
+            $table = cms_db_prefix() . 'module_mams_loggedin';
+            $sid = (string) session_id();
+            if ((int) $mams->GetPreference('allow_repeated_logins', '1') === 0) {
+                $db->Execute('DELETE FROM ' . $table . ' WHERE userid = ?', array($mamsUid));
             }
+            if ($sid !== '') {
+                $db->Execute('DELETE FROM ' . $table . ' WHERE sessionid = ?', array($sid));
+            }
+            $db->Execute('DELETE FROM ' . $table . " WHERE sessionid = '' OR sessionid IS NULL");
+        } catch (Throwable $e) {
+            // Continue; session write may still succeed.
         }
-        // Clear any stale force-logout flag from a prior LogoutUser().
+        // Clear force-logout flags for the target and any previous session user.
         try {
             if (class_exists('cms_cache_handler', false)) {
-                cms_cache_handler::get_instance()->erase('mams_logout_' . $mamsUid, 'MAMSManipulator');
+                $cache = cms_cache_handler::get_instance();
+                $cache->erase('mams_logout_' . $mamsUid, 'MAMSManipulator');
+                if ($previousUid > 0 && $previousUid !== $mamsUid) {
+                    $cache->erase('mams_logout_' . $previousUid, 'MAMSManipulator');
+                }
             }
         } catch (Throwable $e) {
             // Non-fatal.
