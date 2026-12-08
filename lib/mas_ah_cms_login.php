@@ -29,7 +29,27 @@ final class Mas_Ah_CmsLoginBridge
             $_SESSION['cms_login_primary'] = 'Discord';
         }
 
-        // Same gate as admin/login.php: enrolled MFA stays pending and challenges under /admin/.
+        // Magal core MFA (AdminService::on_login_verified) redirects+exits inside
+        // Core::LoginVerified when factors exist. Detect first so AuthHub can return
+        // redirect_mfa and log admin.sso_mfa_required instead of dying mid-callback.
+        // Autoload Store/Schema (do not pass false): they may not be loaded yet on OAuth callback.
+        if (class_exists('\\CMSMS\\Mfa\\Store')
+            && method_exists('\\CMSMS\\Mfa\\Store', 'user_has_enabled_factor')
+            && class_exists('\\CMSMS\\Mfa\\Schema')
+            && \CMSMS\Mfa\Store::user_has_enabled_factor(\CMSMS\Mfa\Schema::REALM_ADMIN, (int) $user->id)
+        ) {
+            $_SESSION['cms_mfa_required'] = 1;
+            $_SESSION['cms_mfa_realm'] = \CMSMS\Mfa\Schema::REALM_ADMIN;
+            $_SESSION['cms_mfa_uid'] = (int) $user->id;
+            $config = cms_utils::get_config();
+            $mfaUrl = rtrim((string) $config['admin_url'], '/') . '/mfa_challenge.php';
+            return array(
+                'mfa' => true,
+                'redirect_mfa' => $mfaUrl,
+            );
+        }
+
+        // Same gate as admin/login.php for other LoginVerified consumers (e.g. TwoFactor).
         if (class_exists('\\CMSMS\\HookManager', false)) {
             \CMSMS\HookManager::do_hook('Core::LoginVerified', array('user' => $user));
         }

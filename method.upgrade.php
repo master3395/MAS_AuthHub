@@ -66,6 +66,8 @@ if (version_compare($old, '1.0.10', '<')) {
 //         re-enable prompt=none for seamless already-authorized Discord (signed-state safe).
 // 1.0.17: Discord admin SSO is per-user opt-in (cms_userprefs admin_discord_login, default off)
 //         via My Account → Security; login page hides Discord until opted in; audit uses Discord method.
+// 1.0.18: Pre-detect Magal admin MFA factors before Core::LoginVerified so Magal's
+//         redirect+exit does not skip AuthHub admin.sso_mfa_required audit / clean redirect_mfa.
 // Important: after copying newer module files, run ModuleOperations::UpgradeModule('MAS_AuthHub')
 // (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
 // so Core::LoginAttempted hooks never register and the admin Discord button disappears.

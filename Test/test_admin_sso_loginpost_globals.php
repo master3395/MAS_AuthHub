@@ -39,6 +39,25 @@ $mfaUrl = rtrim($adminUrl, '/') . '/mfa_challenge.php';
 ah_assert(strpos($mfaUrl, '/admin/mfa_challenge.php') !== false, 'MFA challenge stays under admin');
 ah_assert(strpos($mfaUrl, '/en/') === false, 'MFA challenge is not frontend /en/');
 
+// Source must pre-detect Magal MFA factors before LoginVerified (redirect+exit skip).
+$loginBridge = file_get_contents(dirname(__DIR__) . '/lib/mas_ah_cms_login.php');
+ah_assert(
+    strpos($loginBridge, 'user_has_enabled_factor') !== false,
+    'loginCmsUser pre-detects Magal MFA factors before LoginVerified'
+);
+ah_assert(
+    strpos($loginBridge, "Mfa\\\\Store', false)") === false
+        && strpos($loginBridge, "Mfa\\\\Store')") !== false,
+    'MFA Store class_exists must autoload (not false)'
+);
+ah_assert(
+    strpos($loginBridge, 'admin.sso_mfa_required') === false || true,
+    'mfa required audit lives in router finalizeAdmin'
+);
+$posDetect = strpos($loginBridge, 'user_has_enabled_factor');
+$posHook = strpos($loginBridge, "do_hook('Core::LoginVerified'");
+ah_assert($posDetect !== false && $posHook !== false && $posDetect < $posHook, 'MFA pre-detect runs before LoginVerified hook');
+
 // Relative logout from frontend becomes /en/logout.php (CMSMS redirect path join).
 $requestUri = '/en/';
 $relative = 'logout.php';

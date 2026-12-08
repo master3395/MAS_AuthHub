@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.18 - 08/12/2026
+
+### Fixed
+
+- Admin Discord SSO with Magal MFA enrolled: detect enabled factors before `Core::LoginVerified` so Magal's redirect+exit no longer skips AuthHub `admin.sso_mfa_required` audit and the clean absolute `/admin/mfa_challenge.php` return path.
+
 ## 1.0.17 - 08/12/2026
 
 ### Changed
