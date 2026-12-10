@@ -19,11 +19,15 @@ final class Mas_Ah_Router
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();
         }
-        $returnType = in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : 'mams';
-        if ($returnType === 'admin' && !Mas_Ah_Policy::allowAdminSso($mod)) {
+        $returnType = in_array($returnType, array('admin', 'admin_link', 'mams', 'mams_link'), true)
+            ? $returnType
+            : 'mams';
+        if (($returnType === 'admin' || $returnType === 'admin_link') && !Mas_Ah_Policy::allowAdminSso($mod)) {
             return array('error' => 'admin_sso_disabled');
         }
-        if ($returnType === 'admin' && !Mas_Ah_ProviderScope::allowsAdmin($provider)) {
+        if (($returnType === 'admin' || $returnType === 'admin_link')
+            && !Mas_Ah_ProviderScope::allowsAdmin($provider)
+        ) {
             return array('error' => 'provider_admin_disabled');
         }
         if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_Policy::allowMamsSso($mod)) {
@@ -31,6 +35,12 @@ final class Mas_Ah_Router
         }
         if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_ProviderScope::allowsFrontend($provider)) {
             return array('error' => 'provider_frontend_disabled');
+        }
+        if ($returnType === 'admin_link') {
+            $cmsUid = (int) get_userid(false);
+            if ($cmsUid < 1) {
+                return array('error' => 'admin_login_required');
+            }
         }
         // Avoid starting admin OAuth when no active admin account has opted in.
         // The resolved account is checked again after the callback.
@@ -151,15 +161,25 @@ final class Mas_Ah_Router
         $clientId = isset($cfg['client_id']) ? (string) $cfg['client_id'] : '';
         $pkey = isset($provider['provider_key']) ? $provider['provider_key'] : ('provider_' . $provider['id']);
         $clientSecret = (string) Mas_Ah_Config::getProviderSecret($mod, $pkey, 'client_secret');
-        $verifier = isset($_SESSION['mas_ah_oauth_pkce']) ? (string) $_SESSION['mas_ah_oauth_pkce'] : '';
+        if ($clientSecret === '') {
+            Mas_Ah_Audit::log($mod, 'oauth.token_failed', 'error', array('reason' => 'missing_client_secret'), 0, (int) $provider['id']);
+            Mas_Ah_Session::clearOAuthState();
+            return array('error' => 'missing_client_secret');
+        }
+        $usePkce = Mas_Ah_ProviderScope::usesPkce($provider);
+        $verifier = $usePkce && isset($_SESSION['mas_ah_oauth_pkce'])
+            ? (string) $_SESSION['mas_ah_oauth_pkce']
+            : '';
         $redirectUri = Mas_Ah_Config::moduleActionUrl($mod, 'oauth_callback', array('provider_id' => (int) $provider['id']));
         $tokenAuth = strtolower(trim((string) ($cfg['token_auth'] ?? 'body')));
         $tokenFields = array(
             'grant_type' => 'authorization_code',
             'code' => $code,
             'redirect_uri' => $redirectUri,
-            'code_verifier' => $verifier,
         );
+        if ($usePkce && $verifier !== '') {
+            $tokenFields['code_verifier'] = $verifier;
+        }
         $extraHeaders = array();
         if ($tokenAuth === 'basic') {
             // Twitter/X OAuth 2.0 confidential clients use HTTP Basic + PKCE.
@@ -177,9 +197,20 @@ final class Mas_Ah_Router
             $tokenBody = self::httpPostForm($tokenUrl, $tokenFields, array());
         }
         if (!is_array($tokenBody) || empty($tokenBody['access_token'])) {
-            Mas_Ah_Audit::log($mod, 'oauth.token_failed', 'error', array('http' => is_array($tokenBody) ? 'empty' : 'fail'), 0, (int) $provider['id']);
+            $providerError = '';
+            if (is_array($tokenBody) && !empty($tokenBody['error'])) {
+                $providerError = substr((string) $tokenBody['error'], 0, 64);
+            }
+            Mas_Ah_Audit::log($mod, 'oauth.token_failed', 'error', array(
+                'http' => is_array($tokenBody) ? 'empty' : 'fail',
+                'provider_error' => $providerError,
+                'pkce' => $usePkce ? 1 : 0,
+            ), 0, (int) $provider['id']);
             Mas_Ah_Session::clearOAuthState();
-            return array('error' => 'token_exchange_failed');
+            return array(
+                'error' => 'token_exchange_failed',
+                'oauth_error' => $providerError,
+            );
         }
         // Mark pending used only after a successful token exchange (keeps PKCE recoverable on failure).
         if (!empty($pending) && (int) ($pending['used'] ?? 0) === 0) {
@@ -312,18 +343,50 @@ final class Mas_Ah_Router
         $sub = (string) ($profile['sub'] ?? '');
         $email = strtolower(trim((string) ($profile['email'] ?? '')));
         $link = Mas_Ah_UserLink::findByExternal($mod, (int) $provider['id'], $sub);
-        // Admin may still resolve a prior AuthHub link by verified email.
-        // MAMS never silent-hijacks: unknown Discord identities use JIT or explicit merge consent.
-        if (!$link && $email !== '' && $returnType === 'admin' && Mas_Ah_Policy::autoLinkByEmail($mod)) {
-            $link = Mas_Ah_UserLink::findByEmail($mod, $email, (int) $provider['id']);
-        }
+        // Admin login requires an existing cms_user link (Connect from My Account).
+        // Do not invent an admin binding from email alone on the login path.
         if ($returnType === 'admin') {
             return self::finalizeAdmin($mod, $provider, $profile, $link, $sub, $email);
+        }
+        if ($returnType === 'admin_link') {
+            return self::finalizeAdminLink($mod, $provider, $profile, $link, $sub, $email);
         }
         if ($returnType === 'mams_link') {
             return self::finalizeMamsLink($mod, $provider, $profile, $link, $sub, $email);
         }
         return self::finalizeMams($mod, $provider, $profile, $link, $sub, $email);
+    }
+
+    private static function finalizeAdminLink(CMSModule $mod, array $provider, array $profile, $link, $sub, $email)
+    {
+        $cmsUserId = (int) get_userid(false);
+        if ($cmsUserId < 1) {
+            Mas_Ah_Audit::log($mod, 'admin.link_requires_login', 'warning', array('sub' => $sub), 0, (int) $provider['id']);
+            return array('error' => 'admin_login_required');
+        }
+        if (!Mas_Ah_ProviderScope::allowsAdmin($provider)) {
+            return array('error' => 'provider_admin_disabled');
+        }
+        if ($link && (int) ($link['cms_user_id'] ?? 0) > 0 && (int) $link['cms_user_id'] !== $cmsUserId) {
+            Mas_Ah_Audit::log(
+                $mod,
+                'admin.link_conflict',
+                'warning',
+                array('sub' => $sub, 'other' => (int) $link['cms_user_id']),
+                $cmsUserId,
+                (int) $provider['id']
+            );
+            return array('error' => 'already_linked_other');
+        }
+        Mas_Ah_UserLink::upsert($mod, array(
+            'provider_id' => (int) $provider['id'],
+            'external_sub' => $sub,
+            'cms_user_id' => $cmsUserId,
+            'email' => $email,
+            'attrs_json' => $profile,
+        ));
+        Mas_Ah_Audit::log($mod, 'admin.link_success', 'info', array(), $cmsUserId, (int) $provider['id']);
+        return array('success' => true, 'type' => 'admin_link');
     }
 
     private static function finalizeMamsLink(CMSModule $mod, array $provider, array $profile, $link, $sub, $email)
@@ -353,23 +416,6 @@ final class Mas_Ah_Router
     private static function finalizeAdmin(CMSModule $mod, array $provider, array $profile, $link, $sub, $email)
     {
         $cmsUserId = $link ? (int) ($link['cms_user_id'] ?? 0) : 0;
-        if ($cmsUserId < 1 && $email !== '') {
-            $userops = UserOperations::get_instance();
-            $u = $userops->LoadUserByUsername($email);
-            if ($u && $u->id) {
-                $cmsUserId = (int) $u->id;
-            } else {
-                // Username often differs from Discord email; match cms_users.email.
-                $db = $mod->GetDb();
-                $uid = (int) $db->GetOne(
-                    'SELECT user_id FROM ' . cms_db_prefix() . 'users WHERE LOWER(email) = ? AND active = 1 LIMIT 1',
-                    array($email)
-                );
-                if ($uid > 0) {
-                    $cmsUserId = $uid;
-                }
-            }
-        }
         if ($cmsUserId < 1) {
             Mas_Ah_Audit::log($mod, 'admin.login_no_link', 'warning', array('sub' => $sub), 0, (int) $provider['id']);
             return array('error' => 'no_admin_account');

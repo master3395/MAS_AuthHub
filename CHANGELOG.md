@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.24 - 10/12/2026
+
+### Fixed
+
+- Facebook OAuth uses classic app-secret token exchange (no PKCE); avoids failed token step with Meta Login.
+- `oauth_callback` always redirects off the callback URL on failure (flash message), so `code` and `state` are not left in the address bar.
+- Provider editor shows when a client secret is already stored (paste to replace).
+
+## 1.0.23 - 09/12/2026
+
+### Added
+
+- My Account → SSO login lists AuthHub Admin-scoped providers with Connect / Disconnect (same brand icons as frontend MAMS).
+- `return_type=admin_link` links a provider to the signed-in `cms_user` and returns to the SSO tab.
+- Admin login **Sign in with** buttons only show providers that are Admin-scoped and Connected by at least one opted-in admin.
+
+### Changed
+
+- Admin SSO login no longer invents a cms_user binding from email alone; Connect first from My Account.
+
 ## 1.0.22 - 09/12/2026
 
 ### Security

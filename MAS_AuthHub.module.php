@@ -78,6 +78,19 @@ final class MAS_AuthHub extends CMSModule
     }
 
     /**
+     * HTML for My Account → SSO login: Connect / Disconnect admin-scoped providers.
+     *
+     * Soft-called from Magal AccountSettings when AuthHub is installed.
+     *
+     * @param int $cmsUserId
+     * @return string
+     */
+    public function renderAdminConnectedAccounts($cmsUserId)
+    {
+        return Mas_Ah_AdminConnectedUi::renderForCmsUser($this, (int) $cmsUserId);
+    }
+
+    /**
      * Login methods for one MAMS member (SSO providers, passkey, connecting property).
      *
      * @param int $mamsUserId
@@ -142,7 +155,7 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetVersion()
     {
-        return '1.0.22';
+        return '1.0.24';
     }
 
     public function GetAuthor()

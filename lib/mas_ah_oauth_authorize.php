@@ -23,8 +23,8 @@ final class Mas_Ah_OAuthAuthorize
         }
         // Sign return_type into state so frontend callback survives session loss (admin vs mams).
         $state = Mas_Ah_OAuthState::issue($mod, $returnType);
-        $verifier = bin2hex(random_bytes(32));
-        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $usePkce = Mas_Ah_ProviderScope::usesPkce($provider);
+        $verifier = $usePkce ? bin2hex(random_bytes(32)) : '';
         $_SESSION['mas_ah_oauth_state'] = $state;
         $_SESSION['mas_ah_oauth_pkce'] = $verifier;
         $_SESSION['mas_ah_oauth_provider'] = (int) $provider['id'];
@@ -44,9 +44,12 @@ final class Mas_Ah_OAuthAuthorize
             'redirect_uri' => $redirectUri,
             'scope' => $scope,
             'state' => $state,
-            'code_challenge' => $challenge,
-            'code_challenge_method' => 'S256',
         );
+        if ($usePkce) {
+            $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+            $params['code_challenge'] = $challenge;
+            $params['code_challenge_method'] = 'S256';
+        }
         if ($promptValue !== '') {
             $params['prompt'] = $promptValue;
         }

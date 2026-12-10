@@ -131,11 +131,14 @@ foreach ($rows as $idx => $row) {
             $safe[$key] = (string) $cfg[$key];
         }
     }
+    $pkey = isset($cfg['provider_key']) ? (string) $cfg['provider_key'] : strtolower((string) ($row['name'] ?? ''));
+    $hasSecret = (string) Mas_Ah_Config::getProviderSecret($this, $pkey, 'client_secret') !== '';
     $publicRows[] = array(
         'id' => (int) $row['id'],
         'name' => (string) ($row['name'] ?? ''),
         'driver' => (string) ($row['driver'] ?? ''),
         'enabled' => !empty($row['enabled']) ? 1 : 0,
+        'has_client_secret' => $hasSecret ? 1 : 0,
         'config' => $safe,
     );
 }

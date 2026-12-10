@@ -70,6 +70,7 @@ if (version_compare($old, '1.0.10', '<')) {
 //         redirect+exit does not skip AuthHub admin.sso_mfa_required audit / clean redirect_mfa.
 // 1.0.19: Frontend Discord create (JIT) + opt-in connect (mams_link) + explicit email-match merge.
 // 1.0.22: all admin SSO providers require the per-user My Account SSO opt-in (no schema change).
+// 1.0.23: per-provider admin Connect (admin_link) + login buttons only for connected providers.
 // Important: after copying newer module files, run ModuleOperations::UpgradeModule('MAS_AuthHub')
 // (or Extensions > Modules upgrade). CMSMS will not load the module while DB version lags,
 // so Core::LoginAttempted hooks never register and the admin Discord button disappears.
@@ -125,6 +126,46 @@ if (version_compare($old, '1.0.20', '<')) {
         audit(0, $this->GetName(), 'Upgrade 1.0.20 provider scope migrate: ' . $e->getMessage());
     } catch (Exception $e) {
         audit(0, $this->GetName(), 'Upgrade 1.0.20 provider scope migrate: ' . $e->getMessage());
+    }
+}
+
+if (version_compare($old, '1.0.24', '<')) {
+    // Facebook Login: classic client-secret flow (disable PKCE on stored facebook rows).
+    try {
+        $db = $this->GetDb();
+        $rows = $db->GetArray('SELECT id, name, driver, config_json FROM ' . Mas_Ah_Tables::providers());
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $cfg = json_decode((string) ($row['config_json'] ?? '{}'), true);
+                if (!is_array($cfg)) {
+                    $cfg = array();
+                }
+                $brand = Mas_Ah_ProviderBrand::key(
+                    (string) ($row['name'] ?? ''),
+                    (string) ($row['driver'] ?? ''),
+                    $cfg
+                );
+                if ($brand !== 'facebook') {
+                    continue;
+                }
+                if (array_key_exists('use_pkce', $cfg) && empty($cfg['use_pkce'])) {
+                    continue;
+                }
+                $cfg['use_pkce'] = false;
+                $db->Execute(
+                    'UPDATE ' . Mas_Ah_Tables::providers() . ' SET config_json = ?, updated = ? WHERE id = ?',
+                    array(
+                        json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                        time(),
+                        (int) $row['id'],
+                    )
+                );
+            }
+        }
+    } catch (Throwable $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.24 facebook pkce: ' . $e->getMessage());
+    } catch (Exception $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.24 facebook pkce: ' . $e->getMessage());
     }
 }
 

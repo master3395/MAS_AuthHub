@@ -43,12 +43,19 @@ final class Mas_Ah_AdminLoginUi
         if (!($mod instanceof CMSModule) || !Mas_Ah_Policy::allowAdminSso($mod)) {
             return $payload;
         }
-        $providers = self::enabledAdminProviders($mod);
+        $scoped = self::enabledAdminProviders($mod);
+        if (count($scoped) < 1) {
+            return $payload;
+        }
         if (!Mas_Ah_Policy::anyAdminSsoEnabled()) {
-            if (count($providers) > 0) {
-                self::$injectHtml = self::adminSsoBlockedNotice($mod);
-                self::registerSmartyFilter();
-            }
+            self::$injectHtml = self::adminSsoBlockedNotice($mod, 'admin_sso_opt_in_required');
+            self::registerSmartyFilter();
+            return $payload;
+        }
+        $providers = self::connectedAdminProviders($mod, $scoped);
+        if (count($providers) < 1) {
+            self::$injectHtml = self::adminSsoBlockedNotice($mod, 'admin_sso_connect_required');
+            self::registerSmartyFilter();
             return $payload;
         }
         $mode = (string) $mod->GetPreference('mas_ah_admin_sso_mode', 'buttons');
@@ -62,6 +69,11 @@ final class Mas_Ah_AdminLoginUi
             }
         }
         self::$injectHtml = self::renderButtonsHtml($mod, $providers);
+        $oauthMsg = self::pullOAuthLoginFlash();
+        if ($oauthMsg !== '') {
+            self::$injectHtml = '<p class="pagemessage mas-authhub-oauth-flash" role="alert">'
+                . cms_htmlentities($oauthMsg) . '</p>' . self::$injectHtml;
+        }
         if (self::$injectHtml !== '') {
             self::registerSmartyFilter();
         }
@@ -69,12 +81,14 @@ final class Mas_Ah_AdminLoginUi
     }
 
     /**
-     * Notice when providers are configured but no admin has enabled SSO.
+     * Notice when providers are configured but SSO is not usable yet.
+     *
+     * @param string $langKey
      */
-    private static function adminSsoBlockedNotice(CMSModule $mod)
+    private static function adminSsoBlockedNotice(CMSModule $mod, $langKey = 'admin_sso_opt_in_required')
     {
         $heading = cms_htmlentities($mod->Lang('sso_login_with'));
-        $msg = cms_htmlentities($mod->Lang('admin_sso_opt_in_required'));
+        $msg = cms_htmlentities($mod->Lang($langKey));
         return '<div class="mas-authhub-admin-sso mas-authhub-admin-sso--disabled" role="note" aria-label="'
             . $heading . '"'
             . ' style="margin:1em 0;padding:1em;border:1px solid #ccc;border-radius:6px;background:rgba(0,0,0,.03);opacity:.9;">'
@@ -101,6 +115,29 @@ final class Mas_Ah_AdminLoginUi
                 continue;
             }
             $out[] = $row;
+        }
+        return $out;
+    }
+
+    /**
+     * Admin-scoped providers that at least one opted-in admin has Connected.
+     *
+     * @param array<int,array<string,mixed>> $scoped
+     * @return array<int,array<string,mixed>>
+     */
+    private static function connectedAdminProviders(CMSModule $mod, array $scoped)
+    {
+        $linkedIds = Mas_Ah_UserLink::providerIdsLinkedForAdminLogin($mod);
+        if (count($linkedIds) < 1) {
+            return array();
+        }
+        $want = array_fill_keys($linkedIds, true);
+        $out = array();
+        foreach ($scoped as $row) {
+            $pid = (int) ($row['id'] ?? 0);
+            if ($pid > 0 && isset($want[$pid])) {
+                $out[] = $row;
+            }
         }
         return $out;
     }
@@ -291,5 +328,18 @@ final class Mas_Ah_AdminLoginUi
         }
         $insertAt = $pos + strlen('</form>');
         return substr($tpl_output, 0, $insertAt) . "\n" . self::$injectHtml . substr($tpl_output, $insertAt);
+    }
+
+    private static function pullOAuthLoginFlash()
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            @session_start();
+        }
+        if (empty($_SESSION['mas_ah_admin_login_oauth_msg'])) {
+            return '';
+        }
+        $msg = (string) $_SESSION['mas_ah_admin_login_oauth_msg'];
+        unset($_SESSION['mas_ah_admin_login_oauth_msg']);
+        return $msg;
     }
 }
