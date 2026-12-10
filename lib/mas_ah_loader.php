@@ -46,6 +46,7 @@ $files = array(
     'mas_ah_mams_provisioner.php',
     'mas_ah_mams_merge.php',
     'mas_ah_mams_profile.php',
+    'mas_ah_mams_password.php',
     'mas_ah_mams_events.php',
     'mas_ah_mams_registration.php',
 );

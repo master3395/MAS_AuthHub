@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.27 - 10/12/2026
+
+### Fixed
+
+- Frontend profile **Security** tab again includes **Update password** (new password plus repeat). The AuthHub MAMS consumer does not declare `CAPABILITY_CHANGEPASSWD`, so MAMS hid password fields on Settings after the 1.0.26 SSO split; password change now lives on Security beside connected providers.
+
+### Added
+
+- Actions `mams_changepassword` (POST) and template `mams_change_password.tpl` on `mams_security`.
+
 ## 1.0.26 - 10/12/2026
 
 ### Changed

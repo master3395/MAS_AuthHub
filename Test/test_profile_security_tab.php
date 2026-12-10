@@ -25,6 +25,9 @@ $unlink = (string) file_get_contents($root . '/action.mams_unlink.php');
 $cb = (string) file_get_contents($root . '/action.oauth_callback.php');
 $tabsJs = (string) file_get_contents($root . '/Test/site-assets/nt-profile-tabs.js');
 $lang = (string) file_get_contents($root . '/lang/en_US.php');
+$password = (string) file_get_contents($root . '/lib/mas_ah_mams_password.php');
+$pwTpl = (string) file_get_contents($root . '/templates/mams_change_password.tpl');
+$pwAction = (string) file_get_contents($root . '/action.mams_changepassword.php');
 
 expect('consumer empty changesettings', strpos($consumer, 'get_changesettings_display($id, $returnid, $params)') !== false
     && strpos($consumer, "return '';") !== false, true);
@@ -37,5 +40,11 @@ expect('callback mams_link security', strpos($cb, "=== 'mams_link'") !== false
     && strpos($cb, 'redirectToProfileSecurityTab') !== false, true);
 expect('tabs js security', strpos($tabsJs, "name === 'security'") !== false, true);
 expect('lang security tab', strpos($lang, 'mams_profile_security_tab') !== false, true);
+expect('security renders password', strpos($action, 'Mas_Ah_MamsPassword::renderPanel') !== false, true);
+expect('password helper', strpos($password, 'function renderPanel') !== false
+    && strpos($password, 'mams_changepassword') !== false, true);
+expect('password template', strpos($pwTpl, 'mams_input_password') !== false, true);
+expect('password action', strpos($pwAction, 'Mas_Ah_MamsPassword::handlePost') !== false, true);
+expect('lang password heading', strpos($lang, 'mams_change_password_heading') !== false, true);
 
 exit($fail > 0 ? 1 : 0);

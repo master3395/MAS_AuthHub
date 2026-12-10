@@ -24,4 +24,5 @@ if (!$consumer instanceof Mas_Ah_MamsConsumer) {
     return;
 }
 
+echo Mas_Ah_MamsPassword::renderPanel($this, $id, $returnid);
 echo $consumer->renderConnectedAccountsPanel($id, $returnid, $params);
