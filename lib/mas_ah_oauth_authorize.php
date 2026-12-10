@@ -37,6 +37,7 @@ final class Mas_Ah_OAuthAuthorize
         $redirectUri = Mas_Ah_Config::moduleActionUrl($mod, 'oauth_callback', array(
             'provider_id' => (int) $provider['id'],
         ));
+        $_SESSION['mas_ah_oauth_redirect_uri'] = $redirectUri;
         $scope = isset($cfg['scope']) ? (string) $cfg['scope'] : ($oidc ? 'openid profile email' : 'profile email');
         $params = array(
             'client_id' => $clientId,

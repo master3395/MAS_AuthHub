@@ -171,6 +171,12 @@ final class Mas_Ah_Router
             ? (string) $_SESSION['mas_ah_oauth_pkce']
             : '';
         $redirectUri = Mas_Ah_Config::moduleActionUrl($mod, 'oauth_callback', array('provider_id' => (int) $provider['id']));
+        $fromRequest = Mas_Ah_OAuthCallbackRedirect::redirectUriFromCallbackRequest();
+        if ($fromRequest !== '') {
+            $redirectUri = $fromRequest;
+        } elseif (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['mas_ah_oauth_redirect_uri'])) {
+            $redirectUri = (string) $_SESSION['mas_ah_oauth_redirect_uri'];
+        }
         $tokenAuth = strtolower(trim((string) ($cfg['token_auth'] ?? 'body')));
         $tokenFields = array(
             'grant_type' => 'authorization_code',
@@ -199,7 +205,15 @@ final class Mas_Ah_Router
         if (!is_array($tokenBody) || empty($tokenBody['access_token'])) {
             $providerError = '';
             if (is_array($tokenBody) && !empty($tokenBody['error'])) {
-                $providerError = substr((string) $tokenBody['error'], 0, 64);
+                $err = $tokenBody['error'];
+                if (is_array($err)) {
+                    $providerError = substr((string) ($err['message'] ?? ''), 0, 120);
+                    if ($providerError === '' && isset($err['code'])) {
+                        $providerError = 'code_' . (string) $err['code'];
+                    }
+                } else {
+                    $providerError = substr((string) $err, 0, 64);
+                }
             }
             Mas_Ah_Audit::log($mod, 'oauth.token_failed', 'error', array(
                 'http' => is_array($tokenBody) ? 'empty' : 'fail',

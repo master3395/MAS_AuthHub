@@ -6,6 +6,7 @@
 
 - Facebook OAuth uses classic app-secret token exchange (no PKCE); avoids failed token step with Meta Login.
 - `oauth_callback` always redirects off the callback URL on failure (flash message), so `code` and `state` are not left in the address bar.
+- Token exchange rebuilds `redirect_uri` from the callback request (and stores the authorize URI in session) so it matches the Facebook OAuth dialog byte-for-byte.
 - Provider editor shows when a client secret is already stored (paste to replace).
 
 ## 1.0.23 - 09/12/2026

@@ -80,6 +80,46 @@ final class Mas_Ah_OAuthCallbackRedirect
         return $admin . '/login.php';
     }
 
+    /**
+     * Rebuild redirect_uri from this callback request (minus code/state/error).
+     * Facebook requires byte-identical redirect_uri vs the OAuth dialog.
+     */
+    public static function redirectUriFromCallbackRequest()
+    {
+        $host = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : '';
+        if ($host === '') {
+            return '';
+        }
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
+            || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+        $scheme = $https ? 'https' : 'http';
+        $uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+        if ($uri === '') {
+            return '';
+        }
+        $path = $uri;
+        $query = '';
+        if (strpos($uri, '?') !== false) {
+            list($path, $query) = explode('?', $uri, 2);
+        }
+        if (strpos($query, '#') !== false) {
+            $query = (string) strtok($query, '#');
+        }
+        $params = array();
+        if ($query !== '') {
+            parse_str($query, $params);
+        }
+        foreach (array('code', 'state', 'error', 'error_description', 'error_reason') as $strip) {
+            unset($params[$strip]);
+        }
+        $rebuilt = $scheme . '://' . $host . $path;
+        if (!empty($params)) {
+            $rebuilt .= '?' . http_build_query($params);
+        }
+        return $rebuilt;
+    }
+
     private static function mamsSettingsAlias($preferChangeSettings)
     {
         $mams = cms_utils::get_module('MAMS');
