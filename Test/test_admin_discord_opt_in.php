@@ -1,6 +1,6 @@
 <?php
 /**
- * Offline checks for Discord admin opt-in gating (no DB / CMS bootstrap).
+ * Offline checks for account-wide admin SSO opt-in gating (no DB / CMS bootstrap).
  * Run: php Test/test_admin_discord_opt_in.php
  */
 declare(strict_types=1);
@@ -26,19 +26,18 @@ $lang = (string) file_get_contents($root . '/lang/en_US.php');
 $mod = (string) file_get_contents($root . '/MAS_AuthHub.module.php');
 $ini = (string) file_get_contents($root . '/moduleinfo.ini');
 
-expect('policy pref constant', strpos($policy, "PREF_ADMIN_DISCORD = 'admin_discord_login'") !== false, true);
-expect('policy anyAdminDiscordEnabled', strpos($policy, 'function anyAdminDiscordEnabled') !== false, true);
-expect('policy userAdminDiscordEnabled', strpos($policy, 'function userAdminDiscordEnabled') !== false, true);
-expect('ui gates on anyAdminDiscordEnabled', strpos($ui, 'anyAdminDiscordEnabled()') !== false, true);
-expect('ui discord-only opt-in notice', strpos($ui, 'discordAdminBlockedNotice') !== false, true);
-expect('ui uses brand isDiscord', strpos($ui, 'isDiscord') !== false, true);
-expect('router start gates opt-in', strpos($router, 'admin_discord_opt_in_required') !== false, true);
-expect('router finalize checks user', strpos($router, 'admin_discord_not_enabled') !== false, true);
+expect('policy pref constant', strpos($policy, "PREF_ADMIN_SSO = 'admin_sso_login'") !== false, true);
+expect('policy anyAdminSsoEnabled', strpos($policy, 'function anyAdminSsoEnabled') !== false, true);
+expect('policy userAdminSsoEnabled', strpos($policy, 'function userAdminSsoEnabled') !== false, true);
+expect('ui gates on anyAdminSsoEnabled', strpos($ui, 'anyAdminSsoEnabled()') !== false, true);
+expect('ui account-wide opt-in notice', strpos($ui, 'adminSsoBlockedNotice') !== false, true);
+expect('router start gates opt-in', strpos($router, 'admin_sso_opt_in_required') !== false, true);
+expect('router finalize checks user', strpos($router, 'admin_sso_not_enabled') !== false, true);
 expect('cms login sets Discord primary', strpos($cmsLogin, "set_login_primary('Discord')") !== false
     || strpos($cmsLogin, "cms_login_primary'] = 'Discord'") !== false, true);
-expect('lang opt-in required', strpos($lang, 'admin_discord_opt_in_required') !== false, true);
-expect('version 1.0.21 module', strpos($mod, "return '1.0.21'") !== false, true);
-expect('version 1.0.21 ini', strpos($ini, '1.0.21') !== false, true);
+expect('lang opt-in required', strpos($lang, 'admin_sso_opt_in_required') !== false, true);
+expect('version 1.0.22 module', strpos($mod, "return '1.0.22'") !== false, true);
+expect('version 1.0.22 ini', strpos($ini, '1.0.22') !== false, true);
 expect('cms login MFA pre-detect', strpos($cmsLogin, 'user_has_enabled_factor') !== false, true);
 
 if ($fail > 0) {

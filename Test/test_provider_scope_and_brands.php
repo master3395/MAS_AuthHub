@@ -81,13 +81,13 @@ expectTrue('router twitter data unwrap', strpos($router, "info['data']") !== fal
 
 $ui = file_get_contents($root . '/lib/mas_ah_admin_login_ui.php');
 expectTrue('admin ui filters admin scope', strpos($ui, 'allowsAdmin') !== false);
-expectTrue('admin ui discord opt-in only for discord', strpos($ui, 'isDiscord') !== false);
+expectTrue('admin ui requires account-wide SSO opt-in', strpos($ui, 'anyAdminSsoEnabled') !== false);
 
 $consumer = file_get_contents($root . '/lib/class.mas_ah_mams_consumer.php');
 expectTrue('consumer frontend scope', strpos($consumer, 'allowsFrontend') !== false);
 
 $ver = file_get_contents($root . '/MAS_AuthHub.module.php');
-expectTrue('version 1.0.21', strpos($ver, "return '1.0.21';") !== false);
+expectTrue('version 1.0.22', strpos($ver, "return '1.0.22';") !== false);
 
 echo PHP_EOL . ($fail === 0 ? 'ALL PASS' : ("FAILURES: $fail")) . PHP_EOL;
 exit($fail === 0 ? 0 : 1);

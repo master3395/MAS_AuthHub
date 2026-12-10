@@ -32,16 +32,10 @@ final class Mas_Ah_Router
         if (($returnType === 'mams' || $returnType === 'mams_link') && !Mas_Ah_ProviderScope::allowsFrontend($provider)) {
             return array('error' => 'provider_frontend_disabled');
         }
-        // Discord admin keeps an extra per-user Security opt-in gate.
-        if ($returnType === 'admin') {
-            $brand = Mas_Ah_ProviderBrand::key(
-                (string) ($provider['name'] ?? ''),
-                (string) ($provider['driver'] ?? ''),
-                isset($provider['config']) && is_array($provider['config']) ? $provider['config'] : array()
-            );
-            if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::anyAdminDiscordEnabled()) {
-                return array('error' => 'admin_discord_opt_in_required');
-            }
+        // Avoid starting admin OAuth when no active admin account has opted in.
+        // The resolved account is checked again after the callback.
+        if ($returnType === 'admin' && !Mas_Ah_Policy::anyAdminSsoEnabled()) {
+            return array('error' => 'admin_sso_opt_in_required');
         }
         $_SESSION['mas_ah_return_type'] = $returnType;
         $url = $driver->getAuthorizationUrl($mod, $provider, array('return_type' => $returnType));
@@ -385,20 +379,13 @@ final class Mas_Ah_Router
         if (!$user || !Mas_Ah_Policy::cmsUserAllowed($mod, $user)) {
             return array('error' => 'access_denied');
         }
-        $brand = Mas_Ah_ProviderBrand::key(
-            (string) ($provider['name'] ?? ''),
-            (string) ($provider['driver'] ?? ''),
-            isset($provider['config']) && is_array($provider['config']) ? $provider['config'] : array()
-        );
-        // Discord: AuthHub admin scope + per-user My Account Security opt-in.
-        // Other providers: AuthHub admin scope is the enable gate.
-        if (Mas_Ah_ProviderBrand::isDiscord($brand) && !Mas_Ah_Policy::userAdminDiscordEnabled($cmsUserId)) {
-            Mas_Ah_Audit::log($mod, 'admin.sso_discord_not_enabled', 'warning', array(), $cmsUserId, (int) $provider['id']);
-            return array('error' => 'admin_discord_not_enabled');
-        }
         if (!Mas_Ah_ProviderScope::allowsAdmin($provider)) {
-            Mas_Ah_Audit::log($mod, 'admin.sso_provider_scope_denied', 'warning', array('brand' => $brand), $cmsUserId, (int) $provider['id']);
+            Mas_Ah_Audit::log($mod, 'admin.sso_provider_scope_denied', 'warning', array(), $cmsUserId, (int) $provider['id']);
             return array('error' => 'provider_admin_disabled');
+        }
+        if (!Mas_Ah_Policy::userAdminSsoEnabled($cmsUserId)) {
+            Mas_Ah_Audit::log($mod, 'admin.sso_not_enabled', 'warning', array(), $cmsUserId, (int) $provider['id']);
+            return array('error' => 'admin_sso_not_enabled');
         }
         Mas_Ah_UserLink::upsert($mod, array(
             'provider_id' => (int) $provider['id'],
