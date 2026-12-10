@@ -22,7 +22,7 @@ final class Mas_Ah_OAuthState
     }
 
     /**
-     * @return string admin|mams|mams_link or '' if not a signed state / invalid
+     * @return string admin|admin_link|mams|mams_link or '' if not a signed state / invalid
      */
     public static function parseReturnType(CMSModule $mod, $state)
     {
@@ -55,7 +55,7 @@ final class Mas_Ah_OAuthState
         if (strpos($returnType, '|') !== false) {
             $returnType = (string) strtok($returnType, '|');
         }
-        return in_array($returnType, array('admin', 'mams', 'mams_link'), true) ? $returnType : '';
+        return in_array($returnType, array('admin', 'admin_link', 'mams', 'mams_link'), true) ? $returnType : '';
     }
 
     private static function secret(CMSModule $mod)

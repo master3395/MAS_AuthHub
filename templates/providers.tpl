@@ -99,6 +99,7 @@ button.mas-ah-textbtn { background: none; border: 0; padding: 0; margin: 0 0.2re
 <label for="{$actionid}client_secret">{$mod->Lang('client_secret')|escape:'html'}</label>
 <input id="{$actionid}client_secret" type="password" name="{$actionid}client_secret" value="" autocomplete="new-password">
 <span class="page_help">{$mod->Lang('provider_secret_blank_keep')|escape:'html'}</span>
+<p id="mas-ah-provider-secret-hint" class="page_help" style="display:none;">{$mod->Lang('provider_secret_configured')|escape:'html'}</p>
 </p>
 <p>
 <label for="{$actionid}authorize_url">{$mod->Lang('provider_authorize_url')|escape:'html'}</label>
@@ -187,6 +188,10 @@ button.mas-ah-textbtn { background: none; border: 0; padding: 0; margin: 0 0.2re
     setVal(prefix + 'provider_key', cfg.provider_key || '');
     setVal(prefix + 'client_id', cfg.client_id || '');
     setVal(prefix + 'client_secret', '');
+    var secretHint = document.getElementById('mas-ah-provider-secret-hint');
+    if (secretHint) {
+      secretHint.style.display = row && row.has_client_secret ? '' : 'none';
+    }
     setVal(prefix + 'authorize_url', cfg.authorize_url || '');
     setVal(prefix + 'token_url', cfg.token_url || '');
     setVal(prefix + 'userinfo_url', cfg.userinfo_url || '');

@@ -190,6 +190,7 @@ final class Mas_Ah_Session
             $_SESSION['mas_ah_oauth_state'],
             $_SESSION['mas_ah_oauth_pkce'],
             $_SESSION['mas_ah_oauth_provider'],
+            $_SESSION['mas_ah_oauth_redirect_uri'],
             $_SESSION['mas_ah_return_type']
         );
     }

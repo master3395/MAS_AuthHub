@@ -37,6 +37,7 @@ final class Mas_Ah_ProviderPresets
                 'scope' => 'email public_profile',
                 'token_auth' => 'body',
                 'prompt_none' => false,
+                'use_pkce' => false,
             ),
             'google' => array(
                 'label' => 'Google',
@@ -112,6 +113,9 @@ final class Mas_Ah_ProviderPresets
             if ($force || $cur === '') {
                 $cfg[$field] = (string) $preset[$field];
             }
+        }
+        if (array_key_exists('use_pkce', $preset) && ($force || !array_key_exists('use_pkce', $cfg))) {
+            $cfg['use_pkce'] = !empty($preset['use_pkce']);
         }
         if (!empty($preset['prompt_none'])) {
             if ($force || !isset($cfg['prompt'])) {

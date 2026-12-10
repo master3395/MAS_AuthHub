@@ -15,17 +15,19 @@ foreach (array('code', 'state', 'error', 'error_description') as $oauthKey) {
         $params[$oauthKey] = $raw;
     }
 }
+$guessReturnType = Mas_Ah_OAuthCallbackRedirect::guessReturnType($this, $params);
+$failRedirect = function ($msg) use ($guessReturnType) {
+    Mas_Ah_OAuthCallbackRedirect::redirectWithMessage($this, $guessReturnType, $msg);
+};
 $providerId = (int) ($params['provider_id'] ?? 0);
 $provider = Mas_Ah_DriverRegistry::getProvider($this, $providerId);
 if (!$provider) {
-    $__mc_out = '<p>' . cms_htmlentities($this->Lang('error_generic')) . '</p>';
-    echo $__mc_out;
+    $failRedirect($this->Lang('error_generic'));
     return;
 }
 $driver = Mas_Ah_DriverRegistry::get((string) $provider['driver']);
 if (!$driver) {
-    $__mc_out = '<p>' . cms_htmlentities($this->Lang('error_generic')) . '</p>';
-    echo $__mc_out;
+    $failRedirect($this->Lang('error_generic'));
     return;
 }
 // prompt=none can fail with interaction_required / consent_required; retry once interactively.
@@ -51,6 +53,17 @@ if (!empty($result['pending_merge']) && !empty($result['confirm_url'])) {
     }
     unset($_SESSION['mas_ah_oauth_prompt_retried'], $_SESSION['mas_ah_oauth_prompt']);
     redirect((string) $result['confirm_url'], true);
+    return;
+}
+if (!empty($result['success']) && ($result['type'] ?? '') === 'admin_link') {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        @session_start();
+    }
+    unset($_SESSION['mas_ah_oauth_prompt_retried'], $_SESSION['mas_ah_oauth_prompt']);
+    if (empty($_SESSION['mas_ah_admin_settings_msg'])) {
+        $_SESSION['mas_ah_admin_settings_msg'] = $this->Lang('admin_link_success');
+    }
+    redirect(Mas_Ah_AdminConnectedUi::myAccountSsoUrl(), true);
     return;
 }
 if (!empty($result['success']) && in_array(($result['type'] ?? ''), array('mams', 'mams_link'), true)) {
@@ -97,11 +110,14 @@ if (!empty($result['success']) && in_array(($result['type'] ?? ''), array('mams'
     redirect(rtrim((string) $config['root_url'], '/') . '/' . ltrim($dest, '/'));
     return;
 }
+$resolvedType = !empty($result['type']) ? (string) $result['type'] : Mas_Ah_OAuthCallbackRedirect::guessReturnType($this, $params);
 $msg = $this->Lang('error_generic');
 if (!empty($result['error']) && $result['error'] === 'already_linked_other') {
     $msg = $this->Lang('error_already_linked_other');
 } elseif (!empty($result['error']) && $result['error'] === 'login_required') {
     $msg = $this->Lang('error_login_required_link');
+} elseif (!empty($result['error']) && $result['error'] === 'admin_login_required') {
+    $msg = $this->Lang('error_login_required_admin_link');
 } elseif (!empty($result['error']) && in_array(
     $result['error'],
     array('admin_sso_not_enabled', 'admin_sso_opt_in_required', 'admin_discord_not_enabled', 'admin_discord_opt_in_required'),
@@ -120,6 +136,9 @@ if (!empty($result['error']) && $result['error'] === 'already_linked_other') {
     $msg = $this->Lang('error_admin_login_failed');
 } elseif (!empty($result['error']) && $result['error'] === 'no_mams_account') {
     $msg = $this->Lang('error_no_mams_account');
+} elseif (!empty($result['error']) && in_array($result['error'], array('token_exchange_failed', 'missing_client_secret'), true)) {
+    $msg = $this->Lang('error_token_exchange');
+} elseif (!empty($result['error']) && $result['error'] === 'invalid_state') {
+    $msg = $this->Lang('error_oauth_state');
 }
-$__mc_out = '<p>' . cms_htmlentities($msg) . '</p>';
-echo $__mc_out;
+Mas_Ah_OAuthCallbackRedirect::redirectWithMessage($this, $resolvedType, $msg);

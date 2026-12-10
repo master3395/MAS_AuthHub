@@ -27,6 +27,25 @@ final class Mas_Ah_ProviderScope
      * @param array<string,mixed> $provider
      * @return array<string,mixed>
      */
+    /**
+     * Whether authorize + token exchange should use PKCE (Facebook uses classic secret flow).
+     *
+     * @param array<string,mixed> $provider
+     */
+    public static function usesPkce(array $provider)
+    {
+        $cfg = self::configOf($provider);
+        if (array_key_exists('use_pkce', $cfg)) {
+            return !empty($cfg['use_pkce']);
+        }
+        $brand = Mas_Ah_ProviderBrand::key(
+            (string) ($provider['name'] ?? ''),
+            (string) ($provider['driver'] ?? ''),
+            $cfg
+        );
+        return $brand !== 'facebook';
+    }
+
     public static function configOf(array $provider)
     {
         if (isset($provider['config']) && is_array($provider['config'])) {
