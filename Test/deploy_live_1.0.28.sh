@@ -17,7 +17,7 @@ rsync -a --delete \
   --exclude vendor/ \
   --exclude .git/ \
   "$SRC/" "$LIVE/"
-chown -R newst3922:newst6494 "$LIVE"
+chown -R newst3922:newst3922 "$LIVE"
 php -l "$LIVE/templates/mams_change_password.tpl" 2>/dev/null || true
 php -l "$LIVE/lib/mas_ah_mams_password.php"
 echo "Deployed files. Run CMSMS upgrade MAS_AuthHub to 1.0.28 in admin."

@@ -28,6 +28,8 @@ $lang = (string) file_get_contents($root . '/lang/en_US.php');
 $password = (string) file_get_contents($root . '/lib/mas_ah_mams_password.php');
 $pwTpl = (string) file_get_contents($root . '/templates/mams_change_password.tpl');
 $pwAction = (string) file_get_contents($root . '/action.mams_changepassword.php');
+$mainMod = (string) file_get_contents($root . '/MAS_AuthHub.module.php');
+$ini = (string) file_get_contents($root . '/moduleinfo.ini');
 
 expect('consumer empty changesettings', strpos($consumer, 'get_changesettings_display($id, $returnid, $params)') !== false
     && strpos($consumer, "return '';") !== false, true);
@@ -48,5 +50,7 @@ expect('password action', strpos($pwAction, 'Mas_Ah_MamsPassword::handlePost') !
 expect('lang password heading', strpos($lang, 'mams_change_password_heading') !== false, true);
 expect('password label contrast css', strpos($pwTpl, 'mas-authhub-password__label') !== false
     && strpos($pwTpl, '[data-nt-profile] .mas-authhub-password label') !== false, true);
+expect('module version 1.0.28', strpos($mainMod, "return '1.0.28'") !== false
+    && strpos($ini, 'version = "1.0.28"') !== false, true);
 
 exit($fail > 0 ? 1 : 0);
