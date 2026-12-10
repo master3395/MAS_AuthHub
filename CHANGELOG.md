@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.26 - 10/12/2026
+
+### Changed
+
+- Frontend profile hub: SSO connect/disconnect moves from the Settings tab to a dedicated **Security** tab (`/profile?tab=security`). Upgrade heal adds the tab and `{MAS_AuthHub action=mams_security}` panel when the site uses the `nt-profile` hub layout.
+- OAuth link/unlink and callback failures return to the Security tab instead of dumping SSO above the settings form.
+- Site asset reference: `Test/site-assets/nt-profile-tabs.js` adds Security tab routing (deploy to `/assets/js/nt-profile-tabs.js` on themed sites).
+
 ## 1.0.25 - 10/12/2026
 
 ### Changed

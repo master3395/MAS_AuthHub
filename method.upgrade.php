@@ -129,6 +129,16 @@ if (version_compare($old, '1.0.20', '<')) {
     }
 }
 
+if (version_compare($old, '1.0.26', '<')) {
+    try {
+        Mas_Ah_MamsProfile::healProfileHubTabs($this);
+    } catch (Throwable $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.26 profile security tab: ' . $e->getMessage());
+    } catch (Exception $e) {
+        audit(0, $this->GetName(), 'Upgrade 1.0.26 profile security tab: ' . $e->getMessage());
+    }
+}
+
 if (version_compare($old, '1.0.25', '<')) {
     // Connected chip identity labels + attrs merge on link upsert (no schema change).
 }

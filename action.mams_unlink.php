@@ -41,17 +41,4 @@ if ($ok) {
     Mas_Ah_Audit::log($this, 'mams.unlink_failed', 'warning', array('provider_id' => $providerId), $mamsUid, $providerId);
 }
 
-$config = cms_utils::get_config();
-$dest = trim((string) $mams->GetPreference('pageid_changesettings', ''));
-if ($dest === '') {
-    $dest = trim((string) $mams->GetPreference('pageid_login', 'profile'));
-}
-if ($dest === '') {
-    $dest = 'profile';
-}
-$contentops = cmsms()->GetContentOperations();
-if ($contentops->GetPageIDFromAlias($dest)) {
-    redirect_to_alias($dest);
-    return;
-}
-redirect(rtrim((string) $config['root_url'], '/') . '/');
+Mas_Ah_MamsProfile::redirectToProfileSecurityTab();

@@ -97,6 +97,15 @@ final class Mas_Ah_MamsConsumer implements mams_auth_consumer
 
     public function get_changesettings_display($id, $returnid, $params)
     {
+        // SSO connect/disconnect lives on the profile Security tab (action mams_security), not Settings.
+        return '';
+    }
+
+    /**
+     * Connected providers UI for the profile Security tab.
+     */
+    public function renderConnectedAccountsPanel($id, $returnid, $params)
+    {
         if (!Mas_Ah_Policy::allowMamsSso($this->mod)) {
             return '';
         }

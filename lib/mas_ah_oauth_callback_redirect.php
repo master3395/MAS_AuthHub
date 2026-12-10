@@ -59,7 +59,11 @@ final class Mas_Ah_OAuthCallbackRedirect
             return;
         }
         $_SESSION['mas_ah_mams_settings_msg'] = (string) $message;
-        $dest = self::mamsSettingsAlias($returnType === 'mams_link');
+        if ($returnType === 'mams_link') {
+            Mas_Ah_MamsProfile::redirectToProfileSecurityTab();
+            return;
+        }
+        $dest = self::mamsSettingsAlias(false);
         $contentops = cmsms()->GetContentOperations();
         $pageId = $contentops->GetPageIDFromAlias($dest);
         if ($pageId) {

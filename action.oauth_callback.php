@@ -76,31 +76,17 @@ if (!empty($result['success']) && in_array(($result['type'] ?? ''), array('mams'
             $_SESSION['mas_ah_mams_settings_msg'] = $this->Lang('mams_link_success');
         }
     }
-    $config = cms_utils::get_config();
-    $mams = cms_utils::get_module('MAMS');
-    $dest = 'profile';
-    if ($mams) {
-        if (($result['type'] ?? '') === 'mams_link') {
-            $cs = trim((string) $mams->GetPreference('pageid_changesettings', ''));
-            if ($cs !== '') {
-                $dest = $cs;
-            } else {
-                $pref = trim((string) $mams->GetPreference('pageid_login', 'profile'));
-                if ($pref !== '') {
-                    $dest = $pref;
-                }
-            }
-        } else {
-            $pref = trim((string) $mams->GetPreference('pageid_login', 'profile'));
-            if ($pref !== '') {
-                $dest = $pref;
-            }
-        }
-    }
     if (!empty($params['redirect'])) {
         redirect((string) $params['redirect']);
         return;
     }
+    if (($result['type'] ?? '') === 'mams_link') {
+        Mas_Ah_MamsProfile::redirectToProfileSecurityTab();
+        return;
+    }
+    $config = cms_utils::get_config();
+    $mams = cms_utils::get_module('MAMS');
+    $dest = Mas_Ah_MamsProfile::profilePageAlias();
     $contentops = cmsms()->GetContentOperations();
     $pageId = $contentops->GetPageIDFromAlias($dest);
     if ($pageId) {
