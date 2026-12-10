@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.0.28 - 10/12/2026
+
+### Fixed
+
+- Frontend profile Security tab **Update password** form: **Password** and **Again** field labels (and matching help copy) use inherited or lightened text so they stay readable on the NewsTargeted dark `nt-profile` theme (theme `label` rules no longer win over body copy).
+- `GetVersion()` aligned with `moduleinfo.ini` at **1.0.28** (was stuck at 1.0.26 after 1.0.27 file bumps).
+
+## 1.0.27 - 10/12/2026
+
+### Fixed
+
+- Frontend profile **Security** tab again includes **Update password** (new password plus repeat). The AuthHub MAMS consumer does not declare `CAPABILITY_CHANGEPASSWD`, so MAMS hid password fields on Settings after the 1.0.26 SSO split; password change now lives on Security beside connected providers.
+
+### Added
+
+- Actions `mams_changepassword` (POST) and template `mams_change_password.tpl` on `mams_security`.
+
+## 1.0.26 - 10/12/2026
+
+### Changed
+
+- Frontend profile hub: SSO connect/disconnect moves from the Settings tab to a dedicated **Security** tab (`/profile?tab=security`). Upgrade heal adds the tab and `{MAS_AuthHub action=mams_security}` panel when the site uses the `nt-profile` hub layout.
+- OAuth link/unlink and callback failures return to the Security tab instead of dumping SSO above the settings form.
+- Site asset reference: `Test/site-assets/nt-profile-tabs.js` adds Security tab routing (deploy to `/assets/js/nt-profile-tabs.js` on themed sites).
+
+## 1.0.25 - 10/12/2026
+
+### Changed
+
+- Connected provider chips show the best available identity (email, username, display name, or short provider id) from the link record and stored OAuth profile, not only the email column.
+- Identity text sits beside the brand chip, not inside the pill; emails are masked by default (blur plus click or hover to reveal).
+
+### Fixed
+
+- Link upsert no longer clears a stored email when a later OAuth response omits it; attrs_json profiles are merged on reconnect.
+
 ## 1.0.24 - 10/12/2026
 
 ### Fixed

@@ -66,9 +66,24 @@
 	cursor: default;
 	pointer-events: none;
 }
-.mas-authhub-connected .mas-authhub-linked-email {
+.mas-authhub-connected .mas-authhub-linked-identity {
 	font-weight: 500;
+	font-size: 0.95em;
 	opacity: 0.92;
+	max-width: 100%;
+	word-break: break-all;
+}
+.mas-authhub-connected .mas-authhub-linked-identity--email {
+	cursor: pointer;
+	filter: blur(4px);
+	transition: filter 0.15s ease;
+	user-select: none;
+}
+.mas-authhub-connected .mas-authhub-linked-identity--email:hover,
+.mas-authhub-connected .mas-authhub-linked-identity--email:focus,
+.mas-authhub-connected .mas-authhub-linked-identity--email.is-revealed {
+	filter: none;
+	user-select: text;
 }
 {$mas_ah_brand_css|default:'' nofilter}
 .mas-authhub-connected .mas-authhub-unlink {
@@ -96,8 +111,16 @@
 					<span class="mas-authhub-sso-btn__icon" aria-hidden="true">{$pr.icon_html nofilter}</span>
 					{/if}
 					<span class="mas-authhub-linked-label">{$pr.name|escape:'html'}</span>
-					{if $pr.email ne ''}<span class="mas-authhub-linked-email">({$pr.email|escape:'html'})</span>{/if}
 				</span>
+				{if isset($pr.identity_value) && $pr.identity_value ne ''}
+				<span class="mas-authhub-linked-identity{if $pr.identity_is_email} mas-authhub-linked-identity--email{/if}"
+					{if $pr.identity_is_email} role="button" tabindex="0"
+					data-identity-masked="{$pr.identity_masked|escape:'html'}"
+					data-identity-full="{$pr.identity_value|escape:'html'}"
+					aria-pressed="false"
+					title="{$mod->Lang('mams_identity_click_reveal')|escape:'html'}"
+					{/if}>{$pr.identity_display|escape:'html'}</span>
+				{/if}
 				<a class="mas-authhub-unlink" href="{$pr.unlink_url|escape:'html'}">{$mod->Lang('mams_unlink_provider')|escape:'html'}</a>
 			</li>
 		{/foreach}
@@ -123,3 +146,27 @@
 		<p>{$mod->Lang('mams_no_sso_providers')|escape:'html'}</p>
 	{/if}
 </div>
+<script type="text/javascript">
+(function () {
+	var root = document.getElementById('mas-authhub-connected-accounts');
+	if (!root) { return; }
+	root.querySelectorAll('.mas-authhub-linked-identity--email').forEach(function (el) {
+		function setRevealed(on) {
+			el.classList.toggle('is-revealed', on);
+			el.setAttribute('aria-pressed', on ? 'true' : 'false');
+			var masked = el.getAttribute('data-identity-masked') || '';
+			var full = el.getAttribute('data-identity-full') || '';
+			el.textContent = on ? full : masked;
+		}
+		el.addEventListener('click', function () {
+			setRevealed(!el.classList.contains('is-revealed'));
+		});
+		el.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Enter' || ev.key === ' ') {
+				ev.preventDefault();
+				setRevealed(!el.classList.contains('is-revealed'));
+			}
+		});
+	});
+})();
+</script>

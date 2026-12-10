@@ -17,6 +17,7 @@ $files = array(
     'mas_ah_audit.php',
     'mas_ah_admin_list.php',
     'mas_ah_user_link.php',
+    'mas_ah_link_identity.php',
     'mas_ah_mams_login_methods.php',
     'mas_ah_admin_mams_links_ui.php',
     'mas_ah_admin_connected_ui.php',
@@ -44,6 +45,8 @@ $files = array(
     'mas_ah_router.php',
     'mas_ah_mams_provisioner.php',
     'mas_ah_mams_merge.php',
+    'mas_ah_mams_profile.php',
+    'mas_ah_mams_password.php',
     'mas_ah_mams_events.php',
     'mas_ah_mams_registration.php',
 );

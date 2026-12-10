@@ -63,6 +63,16 @@ final class Mas_Ah_UserLink
         $db = $mod->GetDb();
         $now = time();
         if ($existing) {
+            $attrs = self::mergeAttrsJson((string) ($existing['attrs_json'] ?? ''), $attrs);
+            if ($email === '') {
+                $email = strtolower(trim((string) ($existing['email'] ?? '')));
+            }
+            if ($email === '') {
+                $decoded = json_decode($attrs, true);
+                if (is_array($decoded) && !empty($decoded['email'])) {
+                    $email = strtolower(trim((string) $decoded['email']));
+                }
+            }
             $sql = 'UPDATE ' . Mas_Ah_Tables::userLinks()
                 . ' SET cms_user_id = COALESCE(?, cms_user_id), mams_user_id = COALESCE(?, mams_user_id),'
                 . ' email = ?, attrs_json = ?, updated = ? WHERE id = ?';
@@ -114,6 +124,94 @@ final class Mas_Ah_UserLink
             . ' WHERE ul.mams_user_id = ? ORDER BY ul.updated DESC';
         $rows = $db->GetArray($sql, array($mamsUserId));
         return is_array($rows) ? $rows : array();
+    }
+
+    /**
+     * Linked SSO providers for a CMSMS admin user (cms_user_id).
+     *
+     * @return array
+     */
+    public static function listForCmsUser(CMSModule $mod, $cmsUserId)
+    {
+        $cmsUserId = (int) $cmsUserId;
+        if ($cmsUserId < 1) {
+            return array();
+        }
+        $db = $mod->GetDb();
+        $sql = 'SELECT ul.*, p.name AS provider_name, p.driver AS provider_driver, p.config_json AS provider_config_json,'
+            . ' p.enabled AS provider_enabled FROM ' . Mas_Ah_Tables::userLinks() . ' ul'
+            . ' LEFT JOIN ' . Mas_Ah_Tables::providers() . ' p ON p.id = ul.provider_id'
+            . ' WHERE ul.cms_user_id = ? ORDER BY ul.updated DESC';
+        $rows = $db->GetArray($sql, array($cmsUserId));
+        return is_array($rows) ? $rows : array();
+    }
+
+    /**
+     * Provider ids that at least one active, SSO-opted-in admin has connected.
+     *
+     * @return int[]
+     */
+    public static function providerIdsLinkedForAdminLogin(CMSModule $mod)
+    {
+        try {
+            $db = $mod->GetDb();
+            $prefix = \CmsApp::get_instance()->GetDbPrefix();
+            $sql = 'SELECT DISTINCT ul.provider_id FROM ' . Mas_Ah_Tables::userLinks() . ' ul'
+                . ' INNER JOIN ' . $prefix . 'users u ON u.user_id = ul.cms_user_id AND u.active = 1'
+                . ' INNER JOIN ' . $prefix . 'userprefs up ON up.user_id = ul.cms_user_id'
+                . ' WHERE ul.cms_user_id IS NOT NULL AND ul.cms_user_id > 0'
+                . ' AND up.preference = ? AND up.value = ?';
+            $rows = $db->GetCol($sql, array(Mas_Ah_Policy::PREF_ADMIN_SSO, '1'));
+            if (!is_array($rows)) {
+                return array();
+            }
+            $out = array();
+            foreach ($rows as $pid) {
+                $pid = (int) $pid;
+                if ($pid > 0) {
+                    $out[$pid] = $pid;
+                }
+            }
+            return array_values($out);
+        } catch (Throwable $e) {
+            return array();
+        } catch (Exception $e) {
+            return array();
+        }
+    }
+
+    public static function unlinkForCmsUser(CMSModule $mod, $cmsUserId, $providerId)
+    {
+        $cmsUserId = (int) $cmsUserId;
+        $providerId = (int) $providerId;
+        if ($cmsUserId < 1 || $providerId < 1) {
+            return false;
+        }
+        $db = $mod->GetDb();
+        $rows = $db->GetArray(
+            'SELECT * FROM ' . Mas_Ah_Tables::userLinks() . ' WHERE cms_user_id = ? AND provider_id = ?',
+            array($cmsUserId, $providerId)
+        );
+        if (!is_array($rows) || count($rows) < 1) {
+            return false;
+        }
+        foreach ($rows as $row) {
+            $mamsUid = (int) ($row['mams_user_id'] ?? 0);
+            if ($mamsUid > 0) {
+                // Keep the MAMS side of a shared row; clear only the admin binding.
+                $db->Execute(
+                    'UPDATE ' . Mas_Ah_Tables::userLinks()
+                    . ' SET cms_user_id = NULL, updated = ? WHERE id = ? AND cms_user_id = ?',
+                    array(time(), (int) $row['id'], $cmsUserId)
+                );
+            } else {
+                $db->Execute(
+                    'DELETE FROM ' . Mas_Ah_Tables::userLinks() . ' WHERE id = ? AND cms_user_id = ?',
+                    array((int) $row['id'], $cmsUserId)
+                );
+            }
+        }
+        return true;
     }
 
     /**
@@ -341,6 +439,39 @@ final class Mas_Ah_UserLink
             array($uid)
         );
         return $found > 0;
+    }
+
+    /**
+     * Merge prior attrs_json with a new OAuth profile payload (keep non-empty identity fields).
+     */
+    private static function mergeAttrsJson($existingJson, $incoming)
+    {
+        $existing = array();
+        if (is_string($existingJson) && trim($existingJson) !== '') {
+            $decoded = json_decode($existingJson, true);
+            if (is_array($decoded)) {
+                $existing = $decoded;
+            }
+        }
+        $incomingArr = array();
+        if (is_string($incoming) && trim($incoming) !== '') {
+            $decodedIn = json_decode($incoming, true);
+            if (is_array($decodedIn)) {
+                $incomingArr = $decodedIn;
+            }
+        } elseif (is_array($incoming)) {
+            $incomingArr = $incoming;
+        }
+        if ($incomingArr === array()) {
+            return is_string($incoming) ? $incoming : json_encode($existing, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        $merged = array_merge($existing, $incomingArr);
+        foreach (array('email', 'name', 'username', 'sub', 'verified') as $key) {
+            if (array_key_exists($key, $incomingArr) && $incomingArr[$key] !== '' && $incomingArr[$key] !== null) {
+                $merged[$key] = $incomingArr[$key];
+            }
+        }
+        return json_encode($merged, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private static function connectingPropertyName(CMSModule $mod, $providerId)
