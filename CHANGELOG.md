@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.25 - 10/12/2026
+
+### Changed
+
+- Connected provider chips show the best available identity (email, username, display name, or short provider id) from the link record and stored OAuth profile, not only the email column.
+- Identity text sits beside the brand chip, not inside the pill; emails are masked by default (blur plus click or hover to reveal).
+
+### Fixed
+
+- Link upsert no longer clears a stored email when a later OAuth response omits it; attrs_json profiles are merged on reconnect.
+
 ## 1.0.24 - 10/12/2026
 
 ### Fixed

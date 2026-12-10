@@ -155,7 +155,7 @@ final class MAS_AuthHub extends CMSModule
 
     public function GetVersion()
     {
-        return '1.0.24';
+        return '1.0.25';
     }
 
     public function GetAuthor()

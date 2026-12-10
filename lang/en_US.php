@@ -202,6 +202,7 @@ $lang['mams_connect_provider'] = 'Connect a provider';
 $lang['mams_connect_named'] = 'Connect %s';
 $lang['mams_connect_discord'] = 'Connect Discord';
 $lang['mams_unlink_provider'] = 'Disconnect';
+$lang['mams_identity_click_reveal'] = 'Click to show or hide email';
 $lang['mams_unlink_success'] = 'Provider disconnected from your account.';
 $lang['mams_link_success'] = 'Provider connected to your account.';
 $lang['mams_no_sso_providers'] = 'No SSO providers are enabled for members right now.';
