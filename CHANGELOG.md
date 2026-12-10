@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.28 - 10/12/2026
+
+### Fixed
+
+- Frontend profile Security tab **Update password** form: **Password** and **Again** field labels (and matching help copy) use inherited or lightened text so they stay readable on the NewsTargeted dark `nt-profile` theme (theme `label` rules no longer win over body copy).
+
 ## 1.0.27 - 10/12/2026
 
 ### Fixed

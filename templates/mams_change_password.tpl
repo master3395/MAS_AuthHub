@@ -8,14 +8,17 @@
 	background: rgba(0, 0, 0, 0.03);
 	box-sizing: border-box;
 	max-width: 36rem;
+	color: inherit;
 }
 .mas-authhub-password h3 {
 	margin: 0 0 0.5em;
 	font-size: 1.05em;
+	color: inherit;
 }
 .mas-authhub-password p.mas-authhub-help {
 	margin: 0 0 0.75em;
 	opacity: 0.9;
+	color: inherit;
 }
 .mas-authhub-password .mas-authhub-msg {
 	margin: 0 0 0.75em;
@@ -31,10 +34,16 @@
 	background: #ffebee;
 	border: 1px solid #ef9a9a;
 }
-.mas-authhub-password label {
+.mas-authhub-password label,
+.mas-authhub-password .mas-authhub-password__label {
 	display: block;
 	margin: 0.65em 0 0.25em;
 	font-weight: 600;
+	color: inherit;
+}
+[data-nt-profile] .mas-authhub-password label,
+[data-nt-profile] .mas-authhub-password .mas-authhub-password__label {
+	color: rgba(255, 255, 255, 0.92);
 }
 .mas-authhub-password input[type="password"] {
 	width: 100%;
@@ -55,14 +64,14 @@
 		<p class="mas-authhub-error" role="alert">{$mas_ah_password_error|escape:'html'}</p>
 	{/if}
 	{$mas_ah_password_form_start}
-		<label for="mas_ah_mams_input_password">
+		<label class="mas-authhub-password__label" for="mas_ah_mams_input_password">
 			{if $mas_ah_password_force}{* required *}* {/if}{$mams_mod->Lang('password')|escape:'html'}
 		</label>
 		<input type="password" class="form-control" id="mas_ah_mams_input_password" name="mams_input_password"
 			size="{$mas_ah_password_len}" maxlength="{$mas_ah_password_max}" autocomplete="new-password"
 			{if $mas_ah_password_force}required="required"{/if} />
 		<p class="mas-authhub-help">{$mams_mod->Lang('info_emptypasswordfield')|escape:'html'}</p>
-		<label for="mas_ah_mams_input_repeatpassword">
+		<label class="mas-authhub-password__label" for="mas_ah_mams_input_repeatpassword">
 			{if $mas_ah_password_force}* {/if}{$mams_mod->Lang('repeatpassword')|escape:'html'}
 		</label>
 		<input type="password" class="form-control" id="mas_ah_mams_input_repeatpassword" name="mams_input_repeatpassword"

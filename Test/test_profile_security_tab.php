@@ -46,5 +46,7 @@ expect('password helper', strpos($password, 'function renderPanel') !== false
 expect('password template', strpos($pwTpl, 'mams_input_password') !== false, true);
 expect('password action', strpos($pwAction, 'Mas_Ah_MamsPassword::handlePost') !== false, true);
 expect('lang password heading', strpos($lang, 'mams_change_password_heading') !== false, true);
+expect('password label contrast css', strpos($pwTpl, 'mas-authhub-password__label') !== false
+    && strpos($pwTpl, '[data-nt-profile] .mas-authhub-password label') !== false, true);
 
 exit($fail > 0 ? 1 : 0);
